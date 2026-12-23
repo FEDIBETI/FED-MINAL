@@ -41,6 +41,7 @@ FED-MINAL lets you add selected repositories from the `FEDIBETI` GitHub account 
 /open repo "Repository-Name"
 /project open "Repository-Name"
 /project info "Repository-Name"
+/project check "Repository-Name"
 /project refresh "Repository-Name"
 /remove app "Repository-Name"
 /versions
