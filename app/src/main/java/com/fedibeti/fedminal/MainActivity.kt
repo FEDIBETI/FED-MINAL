@@ -47,7 +47,7 @@ private const val REPOSITORY = "FED-MINAL"
 private val excluded = setOf("voidex", "the-zulfiqar-add-on")
 
 private data class Project(val name:String,val fullName:String,val description:String,val url:String,val icon:String,val stars:Int)
-private data class Release(val tag:String,val title:String,val date:String,val notes:String,val assets:List<ReleaseAsset>)
+private data class Release(val tag:String,val title:String,val date:String,val notes:String,val url:String,val assets:List<ReleaseAsset>)
 private data class ReleaseAsset(val name:String,val url:String,val size:Long,val downloads:Int)
 private data class DownloadRecord(val name:String,val id:Long)
 private sealed class ApiResult<out T> {
@@ -90,7 +90,7 @@ class MainActivity:ComponentActivity() {
                     prefs.edit().putString("command_history",writeHistory(commandHistory)).apply()
                 }
                 when {
-                    cmd.equals("/help",true)->log(cmd,"Commands:\n/help\n/list apps\n/add app \"Repository-Name\"\n/project open \"Repository-Name\"\n/project refresh \"Repository-Name\"\n/remove app \"Repository-Name\"\n/versions [\"Repository-Name\"]\n/changelog [\"Repository-Name\"]\n/release assets \"latest\" [from \"Repository-Name\"]\n/download version \"latest\" [from \"Repository-Name\"]\n/downloads\n/history\n/clear history\n/info")
+                    cmd.equals("/help",true)->log(cmd,"Commands:\n/help\n/list apps\n/add app \"Repository-Name\"\n/project open \"Repository-Name\"\n/project refresh \"Repository-Name\"\n/remove app \"Repository-Name\"\n/versions [\"Repository-Name\"]\n/changelog [\"Repository-Name\"]\n/release assets \"latest\" [from \"Repository-Name\"]\n/open release \"latest\" [from \"Repository-Name\"]\n/download version \"latest\" [from \"Repository-Name\"]\n/downloads\n/history\n/clear history\n/info")
                     cmd.equals("/list apps",true)->log(cmd,if(projects.isEmpty()) "Catalogue empty. Try /add app \"Draxzix-Player\"." else projects.joinToString("\n"){it.fullName})
                     cmd.equals("/history",true)->log(cmd,if(commandHistory.isEmpty()) "No command history yet." else commandHistory.takeLast(20).mapIndexed{i,item->(i+1).toString()+". "+item}.joinToString("\n"))
                     cmd.equals("/clear history",true)->{commandHistory=emptyList();prefs.edit().putString("command_history","[]").apply();log(cmd,"Command history cleared.")}
@@ -196,6 +196,29 @@ class MainActivity:ComponentActivity() {
                                     else "Assets in "+fullName+" "+release.tag+":\n"+release.assets.joinToString("\n"){it.name+" — "+formatBytes(it.size)+" — "+it.downloads+" downloads"+if(it.name.endsWith(".apk",true)) " [APK]" else ""}
                                 }
                                 ApiResult.Missing -> "No published releases found for "+fullName+".\n"
+                                is ApiResult.Error -> "GitHub error: "+result.message
+                            }
+                        }
+                    }
+                    cmd.startsWith("/open release ",true)->{
+                        val rawTarget=cmd.substringAfter("/open release ").trim()
+                        val fromIndex=rawTarget.lastIndexOf(" from ")
+                        val version=(if(fromIndex>=0) rawTarget.substring(0,fromIndex) else rawTarget).trim().removeSurrounding("\\"").removeSurrounding("'")
+                        val targetRepo=if(fromIndex>=0) rawTarget.substring(fromIndex+6).trim().removeSurrounding("\\"").removeSurrounding("'") else ""
+                        val fullName=if(targetRepo.isBlank()) OWNER+"/"+REPOSITORY else projects.firstOrNull{it.name.equals(targetRepo,true)||it.fullName.equals(targetRepo,true)}?.fullName
+                        if(fullName==null) log(cmd,"Project not found. Add it first with /add app.")
+                        else if(version.isBlank()) log(cmd,"Usage: /open release \\"latest\\" [from \\"Repository-Name\\"]")
+                        else launchLookup(cmd) {
+                            when(val result=fetchReleases(fullName)) {
+                                is ApiResult.Success -> {
+                                    val release=if(version.equals("latest",true)) result.value.firstOrNull() else result.value.firstOrNull{it.tag.equals(version,true)||it.tag.removePrefix("v").equals(version.removePrefix("v"),true)}
+                                    if(release==null) "Release not found: "+version
+                                    else {
+                                        startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,Uri.parse(release.url)))
+                                        "Opening "+fullName+" release "+release.tag+" in your browser. No download was started."
+                                    }
+                                }
+                                ApiResult.Missing -> "No published releases found for "+fullName+"."
                                 is ApiResult.Error -> "GitHub error: "+result.message
                             }
                         }
@@ -385,7 +408,7 @@ private fun fetchReleases(fullName:String=OWNER+"/"+REPOSITORY):ApiResult<List<R
                 val a=assets.optJSONObject(k)?:return@mapNotNull null
                 ReleaseAsset(a.optString("name"),a.optString("browser_download_url"),a.optLong("size"),a.optInt("download_count"))
             }
-            Release(j.optString("tag_name"),j.optString("name",j.optString("tag_name")),j.optString("published_at").take(10),j.optString("body"),parsed)
+            Release(j.optString("tag_name"),j.optString("name",j.optString("tag_name")),j.optString("published_at").take(10),j.optString("body"),j.optString("html_url"),parsed)
         }
         ApiResult.Success(result)
     }
