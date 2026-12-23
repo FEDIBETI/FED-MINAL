@@ -64,7 +64,7 @@ class MainActivity:ComponentActivity() {
             var projects by remember { mutableStateOf(readProjects(prefs.getString("projects","[]")!!)) }
             var command by remember { mutableStateOf("") }
             var sortMode by remember { mutableStateOf("name") }
-            val sortedProjects=when(sortMode) { "stars" -> projects.sortedByDescending{it.stars}.thenBy{it.name.lowercase()}; "recent" -> projects; else -> projects.sortedBy{it.name.lowercase()} }
+            val sortedProjects=when(sortMode) { "stars" -> projects.sortedWith(compareByDescending<Project>{it.stars}.thenBy{it.name.lowercase()}); "recent" -> projects; else -> projects.sortedBy{it.name.lowercase()} }
             var commandHistory by remember { mutableStateOf(readHistory(prefs.getString("command_history","[]")!!)) }
             var busy by remember { mutableStateOf(false) }
             var selectedProject by remember { mutableStateOf<Project?>(null) }
