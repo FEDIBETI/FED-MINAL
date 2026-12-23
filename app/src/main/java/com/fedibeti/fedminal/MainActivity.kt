@@ -63,6 +63,8 @@ class MainActivity:ComponentActivity() {
         setContent {
             var projects by remember { mutableStateOf(readProjects(prefs.getString("projects","[]")!!)) }
             var command by remember { mutableStateOf("") }
+            var sortMode by remember { mutableStateOf("name") }
+            val sortedProjects=when(sortMode) { "stars" -> projects.sortedByDescending{it.stars}.thenBy{it.name.lowercase()}; "recent" -> projects; else -> projects.sortedBy{it.name.lowercase()} }
             var commandHistory by remember { mutableStateOf(readHistory(prefs.getString("command_history","[]")!!)) }
             var busy by remember { mutableStateOf(false) }
             var selectedProject by remember { mutableStateOf<Project?>(null) }
@@ -92,6 +94,11 @@ class MainActivity:ComponentActivity() {
                 when {
                     cmd.equals("/help",true)->log(cmd,"Commands:\n/help\n/list apps\n/search apps \"query\"\n/add app \"Repository-Name\"\n/project open \"Repository-Name\"\n/project info \"Repository-Name\"\n/project refresh \"Repository-Name\"\n/remove app \"Repository-Name\"\n/versions [\"Repository-Name\"]\n/changelog [\"Repository-Name\"]\n/release assets \"latest\" [from \"Repository-Name\"]\n/open release \"latest\" [from \"Repository-Name\"]\n/download version \"latest\" [from \"Repository-Name\"]\n/downloads\n/history\n/clear history\n/info")
                     cmd.equals("/list apps",true)->log(cmd,if(projects.isEmpty()) "Catalogue empty. Try /add app \"Draxzix-Player\"." else projects.joinToString("\n"){it.fullName})
+                    cmd.startsWith("/sort apps ",true)->{
+                        val mode=cmd.substringAfter("/sort apps ").trim().lowercase()
+                        if(mode !in setOf("name","stars","recent")) log(cmd,"Usage: /sort apps name|stars|recent")
+                        else { sortMode=mode; log(cmd,"Catalogue sorting set to "+mode+".") }
+                    }
                     cmd.startsWith("/search apps ",true)->{
                         val query=cmd.substringAfter("/search apps ").trim().removeSurrounding("\"").removeSurrounding("'")
                         if(query.isBlank()) log(cmd,"Usage: /search apps \"query\"")
@@ -300,13 +307,21 @@ class MainActivity:ComponentActivity() {
                         Text("PROJECT CATALOGUE",color=muted,fontSize=11.sp)
                         Spacer(Modifier.weight(1f)); Text(projects.size.toString()+" ADDED",color=blue,fontSize=10.sp)
                     }
+                    if(projects.isNotEmpty()) {
+                        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            Text("SORT",color=muted,fontSize=10.sp)
+                            listOf("name" to "NAME","stars" to "STARS","recent" to "ADDED").forEach { (mode,label) ->
+                                Text(label,color=if(sortMode==mode) blue else muted,fontSize=10.sp,modifier=Modifier.clickable{sortMode=mode}.background(if(sortMode==mode) Color(0xFF142A43) else panel,RoundedCornerShape(7.dp)).padding(horizontal=10.dp,vertical=6.dp))
+                            }
+                        }
+                    }
                     if(projects.isEmpty()) {
                         Column(Modifier.fillMaxWidth().background(panel,RoundedCornerShape(14.dp)).padding(18.dp),horizontalAlignment=Alignment.CenterHorizontally) {
                             Text("No projects yet",color=Color.White,fontSize=17.sp)
                             Text("Add a repository using the terminal below.",color=muted,fontSize=12.sp)
                         }
                     } else LazyColumn(Modifier.heightIn(max=210.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                        items(projects,key={it.fullName}) { p ->
+                        items(sortedProjects,key={it.fullName}) { p ->
                             Row(Modifier.fillMaxWidth().background(panel,RoundedCornerShape(12.dp)).clickable { selectedProject=p; projectReleaseText="Release information has not been loaded yet." }.padding(12.dp),verticalAlignment=Alignment.CenterVertically) {
                                 AsyncImage(model=p.icon,contentDescription=p.name+" icon",modifier=Modifier.size(42.dp).background(Color(0xFF1C2B40),CircleShape))
                                 Spacer(Modifier.width(12.dp))
