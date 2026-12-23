@@ -93,7 +93,7 @@ class MainActivity:ComponentActivity() {
                     prefs.edit().putString("command_history",writeHistory(commandHistory)).apply()
                 }
                 when {
-                    cmd.equals("/help",true)->log(cmd,"Commands:\n/help\n/list apps\n/search apps \"query\"\n/sort apps name|stars|recent\n/add app \"Repository-Name\"\n/project open \"Repository-Name\"\n/project info \"Repository-Name\"\n/project refresh \"Repository-Name\"\n/remove app \"Repository-Name\"\n/versions [\"Repository-Name\"]\n/changelog [\"Repository-Name\"]\n/release assets \"latest\" [from \"Repository-Name\"]\n/open release \"latest\" [from \"Repository-Name\"]\n/download version \"latest\" [from \"Repository-Name\"]\n/downloads\n/history\n/clear history\n/clear terminal\n/info")
+                    cmd.equals("/help",true)->log(cmd,"Commands:\n/help\n/list apps\n/search apps \"query\"\n/sort apps name|stars|recent\n/add app \"Repository-Name\"\n/open repo \"Repository-Name\"\n/project open \"Repository-Name\"\n/project info \"Repository-Name\"\n/project refresh \"Repository-Name\"\n/remove app \"Repository-Name\"\n/versions [\"Repository-Name\"]\n/changelog [\"Repository-Name\"]\n/release assets \"latest\" [from \"Repository-Name\"]\n/open release \"latest\" [from \"Repository-Name\"]\n/download version \"latest\" [from \"Repository-Name\"]\n/downloads\n/history\n/clear history\n/clear terminal\n/info")
                     cmd.equals("/list apps",true)->log(cmd,if(sortedProjects.isEmpty()) "Catalogue empty. Try /add app \"Draxzix-Player\"." else sortedProjects.joinToString("\n"){it.fullName})
                     cmd.startsWith("/sort apps ",true)->{
                         val mode=cmd.substringAfter("/sort apps ").trim().lowercase()
@@ -133,6 +133,19 @@ class MainActivity:ComponentActivity() {
                                     busy=false
                                 }
                             }
+                        }
+                    }
+                    cmd.startsWith("/open repo ",true)->{
+                        val repo=cmd.substringAfter("/open repo ").trim().removeSurrounding("\\\"").removeSurrounding("'")
+                        val project=projects.firstOrNull{it.name.equals(repo,true)||it.fullName.equals(repo,true)}
+                        if(project==null) log(cmd,"Project not found in catalogue. Add it first with /add app.")
+                        else {
+                            val uri=Uri.parse(project.url)
+                            if(uri.scheme.equals("https",true)&&uri.host.equals("github.com",true)) {
+                                runCatching { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,uri)) }
+                                    .onSuccess { log(cmd,"Opening "+project.fullName+" on GitHub.") }
+                                    .onFailure { log(cmd,"Could not open the repository link.") }
+                            } else log(cmd,"Blocked: saved repository URL is not a valid HTTPS GitHub link.")
                         }
                     }
                     cmd.startsWith("/project open ",true)->{
