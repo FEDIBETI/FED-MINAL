@@ -115,7 +115,8 @@ class MainActivity:ComponentActivity() {
                         val downloads=readDownloads(prefs.getString("downloads","[]")!!)
                         val totalStars=projects.sumOf{it.stars}
                         log(cmd,"FED-MINAL LOCAL STATS\nSaved projects: "+projects.size+"\nCombined GitHub stars: "+totalStars+"\nTracked downloads: "+downloads.size+"\nSaved command history: "+commandHistory.size+"\nCatalogue sort: "+sortMode+"\nNo GitHub request was made.")
-                    }\n                    cmd.equals("/info",true)->log(cmd,"FED-MINAL • GitHub project terminal\nOwner: "+OWNER+"\nRelease browsing and APK download commands are enabled.")
+                    }
+                    cmd.equals("/info",true)->log(cmd,"FED-MINAL • GitHub project terminal\nOwner: "+OWNER+"\nRelease browsing and APK download commands are enabled.")
                     cmd.startsWith("/add app ",true)->{
                         val repo=cmd.substringAfter("/add app ").trim().removeSurrounding("\"").removeSurrounding("'")
                         when {
