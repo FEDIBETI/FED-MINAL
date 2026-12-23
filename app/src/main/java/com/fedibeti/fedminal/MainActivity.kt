@@ -48,7 +48,7 @@ private val excluded = setOf("voidex", "the-zulfiqar-add-on")
 
 private data class Project(val name:String,val fullName:String,val description:String,val url:String,val icon:String,val stars:Int)
 private data class Release(val tag:String,val title:String,val date:String,val notes:String,val assets:List<ReleaseAsset>)
-private data class ReleaseAsset(val name:String,val url:String)
+private data class ReleaseAsset(val name:String,val url:String,val size:Long,val downloads:Int)
 private data class DownloadRecord(val name:String,val id:Long)
 private sealed class ApiResult<out T> {
     data class Success<T>(val value:T):ApiResult<T>()
@@ -90,7 +90,7 @@ class MainActivity:ComponentActivity() {
                     prefs.edit().putString("command_history",writeHistory(commandHistory)).apply()
                 }
                 when {
-                    cmd.equals("/help",true)->log(cmd,"Commands:\n/help\n/list apps\n/add app \"Repository-Name\"\n/project open \"Repository-Name\"\n/project refresh \"Repository-Name\"\n/remove app \"Repository-Name\"\n/versions [\"Repository-Name\"]\n/changelog [\"Repository-Name\"]\n/download version \"latest\" [from \"Repository-Name\"]\n/downloads\n/history\n/clear history\n/info")
+                    cmd.equals("/help",true)->log(cmd,"Commands:\n/help\n/list apps\n/add app \"Repository-Name\"\n/project open \"Repository-Name\"\n/project refresh \"Repository-Name\"\n/remove app \"Repository-Name\"\n/versions [\"Repository-Name\"]\n/changelog [\"Repository-Name\"]\n/release assets \"latest\" [from \"Repository-Name\"]\n/download version \"latest\" [from \"Repository-Name\"]\n/downloads\n/history\n/clear history\n/info")
                     cmd.equals("/list apps",true)->log(cmd,if(projects.isEmpty()) "Catalogue empty. Try /add app \"Draxzix-Player\"." else projects.joinToString("\n"){it.fullName})
                     cmd.equals("/history",true)->log(cmd,if(commandHistory.isEmpty()) "No command history yet." else commandHistory.takeLast(20).mapIndexed{i,item->(i+1).toString()+". "+item}.joinToString("\n"))
                     cmd.equals("/clear history",true)->{commandHistory=emptyList();prefs.edit().putString("command_history","[]").apply();log(cmd,"Command history cleared.")}
@@ -175,6 +175,27 @@ class MainActivity:ComponentActivity() {
                             when(val result=fetchReleases(fullName)) {
                                 is ApiResult.Success -> result.value.firstOrNull()?.let{"Latest release for "+fullName+": "+it.tag+"\n"+it.notes.ifBlank{"No release notes provided."}} ?: "No published release notes found."
                                 ApiResult.Missing -> "No published releases found for "+fullName+"."
+                                is ApiResult.Error -> "GitHub error: "+result.message
+                            }
+                        }
+                    }
+                    cmd.startsWith("/release assets ",true)->{
+                        val rawTarget=cmd.substringAfter("/release assets ").trim()
+                        val fromIndex=rawTarget.lastIndexOf(" from ")
+                        val version=(if(fromIndex>=0) rawTarget.substring(0,fromIndex) else rawTarget).trim().removeSurrounding("\\\"").removeSurrounding("'")
+                        val targetRepo=if(fromIndex>=0) rawTarget.substring(fromIndex+6).trim().removeSurrounding("\\\"").removeSurrounding("'") else ""
+                        val fullName=if(targetRepo.isBlank()) OWNER+"/"+REPOSITORY else projects.firstOrNull{it.name.equals(targetRepo,true)||it.fullName.equals(targetRepo,true)}?.fullName
+                        if(fullName==null) log(cmd,"Project not found. Add it first with /add app.")
+                        else if(version.isBlank()) log(cmd,"Usage: /release assets \"latest\" [from \"Repository-Name\"]")
+                        else launchLookup(cmd) {
+                            when(val result=fetchReleases(fullName)) {
+                                is ApiResult.Success -> {
+                                    val release=if(version.equals("latest",true)) result.value.firstOrNull() else result.value.firstOrNull{it.tag.equals(version,true)||it.tag.removePrefix("v").equals(version.removePrefix("v"),true)}
+                                    if(release==null) "Release not found: "+version
+                                    else if(release.assets.isEmpty()) "Release "+release.tag+" has no uploaded assets."
+                                    else "Assets in "+fullName+" "+release.tag+":\\n"+release.assets.joinToString("\\n"){it.name+" — "+formatBytes(it.size)+" — "+it.downloads+" downloads"+if(it.name.endsWith(".apk",true)) " [APK]" else ""}
+                                }
+                                ApiResult.Missing -> "No published releases found for "+fullName+".
                                 is ApiResult.Error -> "GitHub error: "+result.message
                             }
                         }
@@ -362,7 +383,7 @@ private fun fetchReleases(fullName:String=OWNER+"/"+REPOSITORY):ApiResult<List<R
             val assets=j.optJSONArray("assets")?:JSONArray()
             val parsed=(0 until assets.length()).mapNotNull{k->
                 val a=assets.optJSONObject(k)?:return@mapNotNull null
-                ReleaseAsset(a.optString("name"),a.optString("browser_download_url"))
+                ReleaseAsset(a.optString("name"),a.optString("browser_download_url"),a.optLong("size"),a.optInt("download_count"))
             }
             Release(j.optString("tag_name"),j.optString("name",j.optString("tag_name")),j.optString("published_at").take(10),j.optString("body"),parsed)
         }
@@ -400,4 +421,11 @@ private fun writeDownloads(items:List<DownloadRecord>):String {
     val a=JSONArray()
     items.forEach{d->a.put(JSONObject().apply{put("name",d.name);put("id",d.id)})}
     return a.toString()
+}
+
+private fun formatBytes(bytes:Long):String = when {
+    bytes<1024 -> "$bytes B"
+    bytes<1024*1024 -> String.format(java.util.Locale.US,"%.1f KB",bytes/1024.0)
+    bytes<1024L*1024L*1024L -> String.format(java.util.Locale.US,"%.1f MB",bytes/(1024.0*1024.0))
+    else -> String.format(java.util.Locale.US,"%.2f GB",bytes/(1024.0*1024.0*1024.0))
 }
