@@ -96,7 +96,7 @@ class MainActivity:ComponentActivity() {
                     prefs.edit().putString("command_history",writeHistory(commandHistory)).apply()
                 }
                 when {
-                    cmd.equals("/help",true)->log(cmd,"Commands:\n/help\n/list apps\n/search apps \"query\"\n/sort apps name|stars|recent\n/add app \"Repository-Name\"\n/open repo \"Repository-Name\"\n/open releases \"Repository-Name\"\n/project open \"Repository-Name\"\n/project info \"Repository-Name\"\n/project check \"Repository-Name\"\n/project refresh \"Repository-Name\"\n/remove app \"Repository-Name\"\n/versions [\"Repository-Name\"]\n/changelog [\"Repository-Name\"]\n/release assets \"latest\" [from \"Repository-Name\"]\n/open release \"latest\" [from \"Repository-Name\"]\n/copy release \"latest\" [from \"Repository-Name\"]\n/download version \"latest\" [from \"Repository-Name\"]\n/downloads\n/history\n/clear history\n/copy project \"Repository-Name\"\n/copy history\n/stats\n/copy catalogue\n/clear terminal\n/info")
+                    cmd.equals("/help",true)->log(cmd,"Commands:\n/help\n/list apps\n/search apps \"query\"\n/sort apps name|stars|recent\n/add app \"Repository-Name\"\n/open repo \"Repository-Name\"\n/open releases \"Repository-Name\"\n/project open \"Repository-Name\"\n/project info \"Repository-Name\"\n/project check \"Repository-Name\"\n/project refresh \"Repository-Name\"\n/remove app \"Repository-Name\"\n/versions [\"Repository-Name\"]\n/changelog [\"Repository-Name\"]\n/release assets \"latest\" [from \"Repository-Name\"]\n/open release \"latest\" [from \"Repository-Name\"]\n/copy release \"latest\" [from \"Repository-Name\"]\n/download version \"latest\" [from \"Repository-Name\"]\n/downloads\n/history\n/clear history\n/copy project \"Repository-Name\"\n/copy history\n/stats\n/copy catalogue\n/clear terminal\n/connection\n/info")
                     cmd.equals("/list apps",true)->log(cmd,if(sortedProjects.isEmpty()) "Catalogue empty. Try /add app \"Draxzix-Player\"." else sortedProjects.joinToString("\n"){it.fullName})
                     cmd.startsWith("/sort apps ",true)->{
                         val mode=cmd.substringAfter("/sort apps ").trim().lowercase()
@@ -153,6 +153,14 @@ class MainActivity:ComponentActivity() {
                         val downloads=readDownloads(prefs.getString("downloads","[]")!!)
                         val totalStars=projects.sumOf{it.stars}
                         log(cmd,"FED-MINAL LOCAL STATS\nSaved projects: "+projects.size+"\nCombined GitHub stars: "+totalStars+"\nTracked downloads: "+downloads.size+"\nSaved command history: "+commandHistory.size+"\nCatalogue sort: "+sortMode+"\nNo GitHub request was made.")
+                    }
+                    cmd.equals("/connection",true)->launchLookup(cmd) {
+                        val raw=apiGet("/users/"+OWNER)
+                        if(raw==null) "GitHub account was not found."
+                        else {
+                            val account=JSONObject(raw)
+                            "GitHub API connection successful.\nAccount: "+account.optString("login",OWNER)+"\nPublic repositories: "+account.optInt("public_repos")+"\nProfile: "+account.optString("html_url")+"\nThis checks API access only; it does not change your catalogue."
+                        }
                     }
                     cmd.equals("/info",true)->log(cmd,"FED-MINAL • GitHub project terminal\nOwner: "+OWNER+"\nRelease browsing and APK download commands are enabled.")
                     cmd.startsWith("/add app ",true)->{
