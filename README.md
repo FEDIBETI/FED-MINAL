@@ -21,6 +21,7 @@ FED-MINAL lets you add selected repositories from the `FEDIBETI` GitHub account 
 - Track and inspect multiple queued downloads.
 - Persistent command history with a clear-history command.
 - `/copy catalogue` copies saved project names and GitHub URLs to the device clipboard.
+- `/copy project "Repository-Name"` copies one saved project's GitHub URL after validating it.
 - `/copy history` copies the saved terminal command history to the device clipboard.
 - Local `/stats` summary for saved projects, combined stars, tracked downloads, command history, and catalogue sorting; it does not make a network request.
 - Clear terminal output independently of saved command history.
@@ -53,6 +54,7 @@ FED-MINAL lets you add selected repositories from the `FEDIBETI` GitHub account 
 /downloads
 /history
 /clear history
+/copy project "Repository-Name"
 /copy history
 /copy catalogue
 /stats
