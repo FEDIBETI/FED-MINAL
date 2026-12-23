@@ -19,7 +19,8 @@ FED-MINAL lets you add selected repositories from the `FEDIBETI` GitHub account 
 - Release asset listing with file sizes and download counts.
 - Open a selected GitHub release page directly from the terminal without downloading it.
 - `/copy release` copies a selected release's GitHub page URL to the device clipboard without downloading it.
-- APK download queue through Android DownloadManager, with HTTPS/GitHub URL validation and duplicate-active-download prevention.
+- User-selected APK download folder through Android's system folder picker; the choice is saved across app restarts and can be changed with `/download folder`.
+- APK downloads are written directly into the selected folder using Android's Storage Access Framework, with HTTPS/GitHub URL validation and duplicate-active-download prevention.
 - Track and inspect multiple queued downloads.
 - Persistent command history with a clear-history command.
 - `/copy catalogue` copies saved project names and GitHub URLs to the device clipboard.
@@ -57,6 +58,7 @@ FED-MINAL lets you add selected repositories from the `FEDIBETI` GitHub account 
 /release assets "latest" [from "Repository-Name"]
 /open release "latest" [from "Repository-Name"]
 /copy release "latest" [from "Repository-Name"]
+/download folder
 /download version "latest"
 /download version "1.0.0" from "Repository-Name"
 /downloads
@@ -82,7 +84,7 @@ Projects must be added before using project-specific commands. Opening a project
 - Kotlin and Jetpack Compose — Android application and interface.
 - Gradle Kotlin DSL — Android build configuration.
 - GitHub REST API — repository and release metadata.
-- Android DownloadManager — APK downloads.
+- Android Storage Access Framework — user-selected APK download destinations.
 - Rust terminal engine — planned; the current command handling is implemented in Kotlin.
 
 ## Build
