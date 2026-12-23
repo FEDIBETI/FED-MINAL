@@ -136,7 +136,7 @@ class MainActivity:ComponentActivity() {
                         }
                     }
                     cmd.startsWith("/open repo ",true)->{
-                        val repo=cmd.substringAfter("/open repo ").trim().removeSurrounding("\\\"").removeSurrounding("'")
+                        val repo=cmd.substringAfter("/open repo ").trim().trim('"','\'')
                         val project=projects.firstOrNull{it.name.equals(repo,true)||it.fullName.equals(repo,true)}
                         if(project==null) log(cmd,"Project not found in catalogue. Add it first with /add app.")
                         else {
