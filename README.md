@@ -8,6 +8,7 @@ FED-MINAL lets you add selected repositories from the `FEDIBETI` GitHub account 
 
 - Dark Eclipse-inspired Android interface with electric-blue accents.
 - Persistent project catalogue stored on the device.
+- Search the saved catalogue by repository name, full name, or description.
 - Explicit repository adding through the terminal using the GitHub REST API.
 - Project cards with repository icon, description, and star count.
 - Project details page with a link to the GitHub repository.
@@ -26,6 +27,7 @@ FED-MINAL lets you add selected repositories from the `FEDIBETI` GitHub account 
 /help
 /add app "Repository-Name"
 /list apps
+/search apps "query"
 /project open "Repository-Name"
 /project refresh "Repository-Name"
 /remove app "Repository-Name"
