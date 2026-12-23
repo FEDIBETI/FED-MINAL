@@ -8,8 +8,11 @@ import android.widget.Toast
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
+import android.provider.DocumentsContract
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -52,7 +55,7 @@ private val excluded = setOf("voidex", "the-zulfiqar-add-on")
 private data class Project(val name:String,val fullName:String,val description:String,val url:String,val icon:String,val stars:Int)
 private data class Release(val tag:String,val title:String,val date:String,val notes:String,val url:String,val assets:List<ReleaseAsset>)
 private data class ReleaseAsset(val name:String,val url:String,val size:Long,val downloads:Int)
-private data class DownloadRecord(val name:String,val id:Long)
+private data class DownloadRecord(val name:String,val id:Long,val status:String="Queued")
 private sealed class ApiResult<out T> {
     data class Success<T>(val value:T):ApiResult<T>()
     data object Missing:ApiResult<Nothing>()
@@ -66,6 +69,15 @@ class MainActivity:ComponentActivity() {
         setContent {
             var projects by remember { mutableStateOf(readProjects(prefs.getString("projects","[]")!!)) }
             var command by remember { mutableStateOf("") }
+            var downloadFolderUri by remember { mutableStateOf(prefs.getString("download_folder_uri",null)) }
+            val folderPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+                if(uri!=null) {
+                    runCatching { contentResolver.takePersistableUriPermission(uri,android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+                    downloadFolderUri=uri.toString()
+                    prefs.edit().putString("download_folder_uri",uri.toString()).apply()
+                    append("Download folder saved.")
+                } else append("Folder selection cancelled. Choose a folder before downloading.")
+            }
             var sortMode by remember { mutableStateOf(prefs.getString("sort_mode","name") ?: "name") }
             var pendingRemoval by remember { mutableStateOf<String?>(null) }
             var pendingRestore by remember { mutableStateOf<List<Project>?>(null) }
@@ -432,6 +444,7 @@ class MainActivity:ComponentActivity() {
                             }
                         }
                     }
+                    cmd.equals("/download folder",true)->{ folderPicker.launch(downloadFolderUri?.let{Uri.parse(it)}); log(cmd,"Choose a folder for downloaded APK files.") }
                     cmd.startsWith("/download version ",true)->{
                         val rawTarget=cmd.substringAfter("/download version ").trim()
                         val fromIndex=rawTarget.lastIndexOf(" from ")
@@ -440,6 +453,7 @@ class MainActivity:ComponentActivity() {
                         val fullName=if(targetRepo.isBlank()) OWNER+"/"+REPOSITORY else projects.firstOrNull{it.name.equals(targetRepo,true)||it.fullName.equals(targetRepo,true)}?.fullName
                         if(fullName==null) log(cmd,"Project not found. Add it first with /add app.")
                         else if(version.isBlank()) log(cmd,"Usage: /download version \"latest\" [from \"Repository-Name\"]")
+                        else if(downloadFolderUri.isNullOrBlank()) log(cmd,"No download folder selected. Use /download folder first.")
                         else launchLookup(cmd) {
                             when(val result=fetchReleases(fullName)) {
                                 is ApiResult.Success -> {
@@ -451,12 +465,20 @@ class MainActivity:ComponentActivity() {
                                         else if(!isSafeGitHubAssetUrl(apk.url)) "Download blocked: GitHub returned an unexpected or insecure APK URL."
                                         else {
                                             val records=readDownloads(prefs.getString("downloads","[]")!!)
-                                            val existing=records.firstOrNull{it.name.equals(apk.name,true)&&isDownloadActive(this@MainActivity,it.id)}
+                                            val existing=records.firstOrNull{it.name.equals(apk.name,true)&&it.status in setOf("Queued","Downloading")}
                                             if(existing!=null) "A download for "+apk.name+" is already active. Check /downloads."
                                             else {
-                                                val id=enqueueApkDownload(this@MainActivity,apk)
-                                                prefs.edit().putString("downloads",writeDownloads((records+DownloadRecord(apk.name,id)).takeLast(50))).apply()
-                                                "Download queued: "+apk.name+"\nCheck Android notifications for progress. The APK will be saved in FED-MINAL's Downloads folder."
+                                                val id=System.currentTimeMillis()
+                                                prefs.edit().putString("downloads",writeDownloads((records+DownloadRecord(apk.name,id,"Queued")).takeLast(50))).apply()
+                                                try {
+                                                    updateDownloadRecord(prefs,id,"Downloading")
+                                                    val saved=downloadApkToTree(this@MainActivity,Uri.parse(downloadFolderUri!!),apk)
+                                                    updateDownloadRecord(prefs,id,"Completed")
+                                                    "Download completed: "+apk.name+"\nSaved to your selected folder: "+saved
+                                                } catch(e:Exception) {
+                                                    updateDownloadRecord(prefs,id,"Failed")
+                                                    "Download failed: "+(e.message?: "Could not save the APK to the selected folder.")
+                                                }
                                             }
                                         }
                                     }
@@ -470,17 +492,7 @@ class MainActivity:ComponentActivity() {
                         val records=readDownloads(prefs.getString("downloads","[]")!!)
                         if(records.isEmpty()) log(cmd,"No FED-MINAL downloads have been started on this device.")
                         else {
-                            val manager=getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-                            val report=records.takeLast(20).map { record ->
-                                val cursor=manager.query(DownloadManager.Query().setFilterById(record.id))
-                                val status=cursor?.use { c ->
-                                    if(c.moveToFirst()) {
-                                        val st=c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
-                                        when(st){DownloadManager.STATUS_SUCCESSFUL->"Completed";DownloadManager.STATUS_FAILED->"Failed";DownloadManager.STATUS_RUNNING->"Downloading";DownloadManager.STATUS_PAUSED->"Paused";else->"Pending"}
-                                    } else "Not found"
-                                } ?: "Not found"
-                                record.name+" — "+status
-                            }
+                            val report=records.takeLast(20).map { record -> record.name+" — "+record.status }
                             log(cmd,report.joinToString("\n"))
                         }
                     }
@@ -539,6 +551,14 @@ class MainActivity:ComponentActivity() {
                     }
                     Text("GITHUB API CONNECTED • FEDIBETI",color=muted,fontSize=9.sp)
                 }
+                if(downloadFolderUri.isNullOrBlank()) {
+                    AlertDialog(
+                        onDismissRequest={},
+                        title={Text("Choose download folder",color=Color.White)},
+                        text={Text("Select where FED-MINAL should save downloaded APK files. You can change this later with /download folder.",color=muted)},
+                        confirmButton={TextButton(onClick={folderPicker.launch(null)}){Text("CHOOSE FOLDER",color=blue)}}
+                    )
+                }
                 selectedProject?.let { project ->
                     Dialog(onDismissRequest={selectedProject=null},properties=DialogProperties(usePlatformDefaultWidth=false)) {
                         Column(Modifier.fillMaxSize().padding(14.dp).background(bg,RoundedCornerShape(20.dp)).padding(22.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
@@ -588,28 +608,36 @@ private fun isSafeGitHubAssetUrl(raw:String):Boolean = try {
     uri.scheme.equals("https",true) && uri.host.equals("github.com",true)
 } catch(_:Exception){false}
 
-private fun isDownloadActive(context:Context,id:Long):Boolean {
-    val manager=context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-    val cursor=manager.query(DownloadManager.Query().setFilterById(id)) ?: return false
-    return cursor.use { c ->
-        if(!c.moveToFirst()) false
-        else {
-            val status=c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
-            status==DownloadManager.STATUS_PENDING || status==DownloadManager.STATUS_RUNNING || status==DownloadManager.STATUS_PAUSED
+private fun downloadApkToTree(context:Context,treeUri:Uri,asset:ReleaseAsset):String {
+    val resolver=context.contentResolver
+    val treeId=DocumentsContract.getTreeDocumentId(treeUri)
+    val parent=DocumentsContract.buildDocumentUriUsingTree(treeUri,treeId)
+    val safeName=asset.name.replace(Regex("[\\\\/:*?\"<>|]"),"_")
+    val destination=DocumentsContract.createDocument(resolver,parent,"application/vnd.android.package-archive",safeName)
+        ?: throw IllegalStateException("Android could not create the APK in the selected folder.")
+    var connection:HttpURLConnection?=null
+    try {
+        connection=(URL(asset.url).openConnection() as HttpURLConnection).apply {
+            connectTimeout=20000
+            readTimeout=30000
+            instanceFollowRedirects=true
+            setRequestProperty("User-Agent","FED-MINAL-Android")
         }
-    }
+        val code=connection.responseCode
+        if(code !in 200..299) throw IllegalStateException("GitHub download returned HTTP "+code+".")
+        resolver.openOutputStream(destination,"w")?.use { output ->
+            connection.inputStream.use { input -> input.copyTo(output) }
+        } ?: throw IllegalStateException("Android could not open the selected folder for writing.")
+        return safeName
+    } catch(e:Exception) {
+        runCatching { DocumentsContract.deleteDocument(resolver,destination) }
+        throw e
+    } finally { connection?.disconnect() }
 }
 
-private fun enqueueApkDownload(context:Context,asset:ReleaseAsset):Long {
-    val request=DownloadManager.Request(Uri.parse(asset.url)).apply {
-        setTitle(asset.name)
-        setDescription("Downloading from FED-MINAL GitHub releases")
-        setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-        setDestinationInExternalFilesDir(context,Environment.DIRECTORY_DOWNLOADS,asset.name)
-        setAllowedOverMetered(true)
-        setAllowedOverRoaming(false)
-    }
-    return (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
+private fun updateDownloadRecord(prefs:android.content.SharedPreferences,id:Long,status:String) {
+    val updated=readDownloads(prefs.getString("downloads","[]")!!).map { if(it.id==id) it.copy(status=status) else it }
+    prefs.edit().putString("downloads",writeDownloads(updated)).apply()
 }
 
 private fun apiGet(path:String):String? {
@@ -714,12 +742,12 @@ private fun readDownloads(raw:String):List<DownloadRecord> = try {
     val a=JSONArray(raw)
     (0 until a.length()).mapNotNull{i->
         val j=a.optJSONObject(i)?:return@mapNotNull null
-        DownloadRecord(j.optString("name"),j.optLong("id",-1L)).takeIf{it.id>=0}
+        DownloadRecord(j.optString("name"),j.optLong("id",-1L),j.optString("status","Legacy DownloadManager")).takeIf{it.id>=0}
     }
 } catch(_:Exception){emptyList()}
 private fun writeDownloads(items:List<DownloadRecord>):String {
     val a=JSONArray()
-    items.forEach{d->a.put(JSONObject().apply{put("name",d.name);put("id",d.id)})}
+    items.forEach{d->a.put(JSONObject().apply{put("name",d.name);put("id",d.id);put("status",d.status)})}
     return a.toString()
 }
 
