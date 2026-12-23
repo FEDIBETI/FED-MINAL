@@ -195,7 +195,7 @@ class MainActivity:ComponentActivity() {
                                     else if(release.assets.isEmpty()) "Release "+release.tag+" has no uploaded assets."
                                     else "Assets in "+fullName+" "+release.tag+":\n"+release.assets.joinToString("\n"){it.name+" — "+formatBytes(it.size)+" — "+it.downloads+" downloads"+if(it.name.endsWith(".apk",true)) " [APK]" else ""}
                                 }
-                                ApiResult.Missing -> "No published releases found for "+fullName+".",
+                                ApiResult.Missing -> "No published releases found for "+fullName+".\n"
                                 is ApiResult.Error -> "GitHub error: "+result.message
                             }
                         }
