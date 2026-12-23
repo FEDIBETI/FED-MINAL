@@ -68,6 +68,8 @@ class MainActivity:ComponentActivity() {
             var command by remember { mutableStateOf("") }
             var sortMode by remember { mutableStateOf(prefs.getString("sort_mode","name") ?: "name") }
             var pendingRemoval by remember { mutableStateOf<String?>(null) }
+            var pendingRestore by remember { mutableStateOf<List<Project>?>(null) }
+            var pendingRestoreSkipped by remember { mutableStateOf(0) }
             val sortedProjects=when(sortMode) { "stars" -> projects.sortedWith(compareByDescending<Project>{it.stars}.thenBy{it.name.lowercase()}); "recent" -> projects; else -> projects.sortedBy{it.name.lowercase()} }
             var commandHistory by remember { mutableStateOf(readHistory(prefs.getString("command_history","[]")!!)) }
             var busy by remember { mutableStateOf(false) }
@@ -96,7 +98,7 @@ class MainActivity:ComponentActivity() {
                     prefs.edit().putString("command_history",writeHistory(commandHistory)).apply()
                 }
                 when {
-                    cmd.equals("/help",true)->log(cmd,"Commands:\n/help\n/list apps\n/search apps \"query\"\n/sort apps name|stars|recent\n/add app \"Repository-Name\"\n/open repo \"Repository-Name\"\n/open releases \"Repository-Name\"\n/project open \"Repository-Name\"\n/project info \"Repository-Name\"\n/project check \"Repository-Name\"\n/project refresh \"Repository-Name\"\n/remove app \"Repository-Name\"\n/versions [\"Repository-Name\"]\n/changelog [\"Repository-Name\"]\n/release assets \"latest\" [from \"Repository-Name\"]\n/open release \"latest\" [from \"Repository-Name\"]\n/copy release \"latest\" [from \"Repository-Name\"]\n/download version \"latest\" [from \"Repository-Name\"]\n/downloads\n/history\n/clear history\n/copy project \"Repository-Name\"\n/copy history\n/stats\n/copy catalogue\n/clear terminal\n/connection\n/info")
+                    cmd.equals("/help",true)->log(cmd,"Commands:\n/help\n/list apps\n/search apps \"query\"\n/sort apps name|stars|recent\n/add app \"Repository-Name\"\n/open repo \"Repository-Name\"\n/open releases \"Repository-Name\"\n/project open \"Repository-Name\"\n/project info \"Repository-Name\"\n/project check \"Repository-Name\"\n/project refresh \"Repository-Name\"\n/remove app \"Repository-Name\"\n/versions [\"Repository-Name\"]\n/changelog [\"Repository-Name\"]\n/release assets \"latest\" [from \"Repository-Name\"]\n/open release \"latest\" [from \"Repository-Name\"]\n/copy release \"latest\" [from \"Repository-Name\"]\n/download version \"latest\" [from \"Repository-Name\"]\n/downloads\n/history\n/clear history\n/copy project \"Repository-Name\"\n/copy history\n/stats\n/copy catalogue\n/backup catalogue\n/restore catalogue\n/restore confirm\n/restore cancel\n/clear terminal\n/connection\n/info")
                     cmd.equals("/list apps",true)->log(cmd,if(sortedProjects.isEmpty()) "Catalogue empty. Try /add app \"Draxzix-Player\"." else sortedProjects.joinToString("\n"){it.fullName})
                     cmd.startsWith("/sort apps ",true)->{
                         val mode=cmd.substringAfter("/sort apps ").trim().lowercase()
@@ -148,6 +150,44 @@ class MainActivity:ComponentActivity() {
                             log(cmd,"Copied "+projects.size+" project entries to the clipboard.")
                             Toast.makeText(this@MainActivity,"Catalogue copied",Toast.LENGTH_SHORT).show()
                         }
+                    }
+                    cmd.equals("/backup catalogue",true)->{
+                        val backup=writeCatalogueBackup(projects)
+                        val clipboard=getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("FED-MINAL catalogue backup",backup))
+                        log(cmd,"Created a versioned JSON backup of "+projects.size+" project(s) and copied it to the clipboard. Save the clipboard text somewhere safe.")
+                        Toast.makeText(this@MainActivity,"Catalogue backup copied",Toast.LENGTH_SHORT).show()
+                    }
+                    cmd.equals("/restore catalogue",true)->{
+                        val clipboard=getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        val raw=runCatching { clipboard.primaryClip?.takeIf{it.itemCount>0}?.getItemAt(0)?.coerceToText(this@MainActivity)?.toString() }.getOrNull()
+                        if(raw.isNullOrBlank()) log(cmd,"Clipboard is empty. Copy a FED-MINAL catalogue backup first.")
+                        else when(val result=parseCatalogueBackup(raw)) {
+                            is ApiResult.Success -> {
+                                pendingRestore=result.value.projects
+                                pendingRestoreSkipped=result.value.skipped
+                                log(cmd,"Backup validated: "+result.value.projects.size+" valid project(s), "+result.value.skipped+" skipped. Type /restore confirm to merge them into your catalogue, or /restore cancel.")
+                            }
+                            ApiResult.Missing -> log(cmd,"Clipboard does not contain a supported FED-MINAL catalogue backup.")
+                            is ApiResult.Error -> log(cmd,"Restore rejected: "+result.message)
+                        }
+                    }
+                    cmd.equals("/restore confirm",true)->{
+                        val incoming=pendingRestore
+                        if(incoming==null) log(cmd,"No restore is awaiting confirmation. Use /restore catalogue first.")
+                        else {
+                            val existing=projects.map{it.fullName.lowercase()}.toMutableSet()
+                            val added=incoming.filter{existing.add(it.fullName.lowercase())}
+                            save(projects+added)
+                            pendingRestore=null
+                            log(cmd,"Restore complete. Added "+added.size+" project(s); "+(incoming.size-added.size)+" already existed; "+pendingRestoreSkipped+" invalid or excluded item(s) were skipped. Existing projects were preserved.")
+                            pendingRestoreSkipped=0
+                        }
+                    }
+                    cmd.equals("/restore cancel",true)->{
+                        pendingRestore=null
+                        pendingRestoreSkipped=0
+                        log(cmd,"Pending catalogue restore cancelled. Your catalogue was not changed.")
                     }
                     cmd.equals("/stats",true)->{
                         val downloads=readDownloads(prefs.getString("downloads","[]")!!)
@@ -612,6 +652,42 @@ private fun fetchReleases(fullName:String=OWNER+"/"+REPOSITORY):ApiResult<List<R
         ApiResult.Success(result)
     }
 } catch(e:Exception) { ApiResult.Error(e.message?:"Network unavailable.") }
+
+private data class CatalogueBackup(val projects:List<Project>,val skipped:Int)
+
+private fun writeCatalogueBackup(projects:List<Project>):String = JSONObject().apply {
+    put("format","FED-MINAL_CATALOGUE_BACKUP")
+    put("version",1)
+    put("projects",JSONArray(writeProjects(projects)))
+}.toString(2)
+
+private fun parseCatalogueBackup(raw:String):ApiResult<CatalogueBackup> = try {
+    val root=JSONObject(raw)
+    if(root.optString("format")!="FED-MINAL_CATALOGUE_BACKUP") return ApiResult.Missing
+    if(root.optInt("version",-1)!=1) return ApiResult.Error("Unsupported backup version.")
+    val array=root.optJSONArray("projects") ?: return ApiResult.Error("Backup is missing its projects list.")
+    val valid=mutableListOf<Project>()
+    var skipped=0
+    for(i in 0 until array.length()) {
+        val item=array.optJSONObject(i)
+        if(item==null) { skipped++; continue }
+        val name=item.optString("name").trim()
+        val fullName=item.optString("fullName").trim()
+        val url=item.optString("url").trim()
+        val uri=Uri.parse(url)
+        val owner=fullName.substringBefore("/", "")
+        val repo=fullName.substringAfter("/", "")
+        val allowed=name.isNotBlank() && owner.equals(OWNER,true) && repo.isNotBlank() &&
+            name.lowercase() !in excluded && repo.lowercase() !in excluded &&
+            uri.scheme.equals("https",true) && uri.host.equals("github.com",true) &&
+            uri.path.equals("/"+fullName,true)
+        if(!allowed) { skipped++; continue }
+        valid.add(Project(name,fullName,item.optString("description"),url,item.optString("icon"),item.optInt("stars").coerceAtLeast(0)))
+    }
+    val unique=valid.distinctBy{it.fullName.lowercase()}
+    skipped+=valid.size-unique.size
+    ApiResult.Success(CatalogueBackup(unique,skipped))
+} catch(e:Exception) { ApiResult.Error("Backup JSON is invalid: "+(e.message?: "could not parse file.")) }
 
 private fun readProjects(raw:String):List<Project> = try {
     val a=JSONArray(raw)
