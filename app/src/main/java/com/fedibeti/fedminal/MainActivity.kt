@@ -70,14 +70,6 @@ class MainActivity:ComponentActivity() {
             var projects by remember { mutableStateOf(readProjects(prefs.getString("projects","[]")!!)) }
             var command by remember { mutableStateOf("") }
             var downloadFolderUri by remember { mutableStateOf(prefs.getString("download_folder_uri",null)) }
-            val folderPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-                if(uri!=null) {
-                    runCatching { contentResolver.takePersistableUriPermission(uri,android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
-                    downloadFolderUri=uri.toString()
-                    prefs.edit().putString("download_folder_uri",uri.toString()).apply()
-                    append("Download folder saved.")
-                } else append("Folder selection cancelled. Choose a folder before downloading.")
-            }
             var sortMode by remember { mutableStateOf(prefs.getString("sort_mode","name") ?: "name") }
             var pendingRemoval by remember { mutableStateOf<String?>(null) }
             var pendingRestore by remember { mutableStateOf<List<Project>?>(null) }
@@ -93,6 +85,14 @@ class MainActivity:ComponentActivity() {
             fun save(list:List<Project>) { projects=list; prefs.edit().putString("projects",writeProjects(list)).apply() }
             fun append(msg:String) { lines=(lines+msg).takeLast(120) }
             fun log(cmd:String,msg:String) { append("> "+cmd); append(msg) }
+            val folderPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+                if(uri!=null) {
+                    runCatching { contentResolver.takePersistableUriPermission(uri,android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+                    downloadFolderUri=uri.toString()
+                    prefs.edit().putString("download_folder_uri",uri.toString()).apply()
+                    append("Download folder saved.")
+                } else append("Folder selection cancelled. Choose a folder before downloading.")
+            }
             fun launchLookup(cmd:String, action:suspend ()->String) {
                 busy=true
                 append("> "+cmd)
