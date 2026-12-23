@@ -63,7 +63,7 @@ class MainActivity:ComponentActivity() {
         setContent {
             var projects by remember { mutableStateOf(readProjects(prefs.getString("projects","[]")!!)) }
             var command by remember { mutableStateOf("") }
-            var sortMode by remember { mutableStateOf("name") }
+            var sortMode by remember { mutableStateOf(prefs.getString("sort_mode","name") ?: "name") }
             val sortedProjects=when(sortMode) { "stars" -> projects.sortedWith(compareByDescending<Project>{it.stars}.thenBy{it.name.lowercase()}); "recent" -> projects; else -> projects.sortedBy{it.name.lowercase()} }
             var commandHistory by remember { mutableStateOf(readHistory(prefs.getString("command_history","[]")!!)) }
             var busy by remember { mutableStateOf(false) }
@@ -97,7 +97,7 @@ class MainActivity:ComponentActivity() {
                     cmd.startsWith("/sort apps ",true)->{
                         val mode=cmd.substringAfter("/sort apps ").trim().lowercase()
                         if(mode !in setOf("name","stars","recent")) log(cmd,"Usage: /sort apps name|stars|recent")
-                        else { sortMode=mode; log(cmd,"Catalogue sorting set to "+mode+".") }
+                        else { sortMode=mode; prefs.edit().putString("sort_mode",mode).apply(); log(cmd,"Catalogue sorting set to "+mode+".") }
                     }
                     cmd.startsWith("/search apps ",true)->{
                         val query=cmd.substringAfter("/search apps ").trim().removeSurrounding("\"").removeSurrounding("'")
@@ -311,7 +311,7 @@ class MainActivity:ComponentActivity() {
                         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                             Text("SORT",color=muted,fontSize=10.sp)
                             listOf("name" to "NAME","stars" to "STARS","recent" to "ADDED").forEach { (mode,label) ->
-                                Text(label,color=if(sortMode==mode) blue else muted,fontSize=10.sp,modifier=Modifier.clickable{sortMode=mode}.background(if(sortMode==mode) Color(0xFF142A43) else panel,RoundedCornerShape(7.dp)).padding(horizontal=10.dp,vertical=6.dp))
+                                Text(label,color=if(sortMode==mode) blue else muted,fontSize=10.sp,modifier=Modifier.clickable{sortMode=mode; prefs.edit().putString("sort_mode",mode).apply()}.background(if(sortMode==mode) Color(0xFF142A43) else panel,RoundedCornerShape(7.dp)).padding(horizontal=10.dp,vertical=6.dp))
                             }
                         }
                     }
