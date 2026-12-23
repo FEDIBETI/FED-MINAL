@@ -93,8 +93,8 @@ class MainActivity:ComponentActivity() {
                     prefs.edit().putString("command_history",writeHistory(commandHistory)).apply()
                 }
                 when {
-                    cmd.equals("/help",true)->log(cmd,"Commands:\n/help\n/list apps\n/search apps \"query\"\n/sort apps name|stars|recent\n/add app \"Repository-Name\"\n/project open \"Repository-Name\"\n/project info \"Repository-Name\"\n/project refresh \"Repository-Name\"\n/remove app \"Repository-Name\"\n/versions [\"Repository-Name\"]\n/changelog [\"Repository-Name\"]\n/release assets \"latest\" [from \"Repository-Name\"]\n/open release \"latest\" [from \"Repository-Name\"]\n/download version \"latest\" [from \"Repository-Name\"]\n/downloads\n/history\n/clear history\n/info")
-                    cmd.equals("/list apps",true)->log(cmd,if(projects.isEmpty()) "Catalogue empty. Try /add app \"Draxzix-Player\"." else projects.joinToString("\n"){it.fullName})
+                    cmd.equals("/help",true)->log(cmd,"Commands:\n/help\n/list apps\n/search apps \"query\"\n/sort apps name|stars|recent\n/add app \"Repository-Name\"\n/project open \"Repository-Name\"\n/project info \"Repository-Name\"\n/project refresh \"Repository-Name\"\n/remove app \"Repository-Name\"\n/versions [\"Repository-Name\"]\n/changelog [\"Repository-Name\"]\n/release assets \"latest\" [from \"Repository-Name\"]\n/open release \"latest\" [from \"Repository-Name\"]\n/download version \"latest\" [from \"Repository-Name\"]\n/downloads\n/history\n/clear history\n/clear terminal\n/info")
+                    cmd.equals("/list apps",true)->log(cmd,if(sortedProjects.isEmpty()) "Catalogue empty. Try /add app \"Draxzix-Player\"." else sortedProjects.joinToString("\n"){it.fullName})
                     cmd.startsWith("/sort apps ",true)->{
                         val mode=cmd.substringAfter("/sort apps ").trim().lowercase()
                         if(mode !in setOf("name","stars","recent")) log(cmd,"Usage: /sort apps name|stars|recent")
@@ -108,6 +108,7 @@ class MainActivity:ComponentActivity() {
                             log(cmd,if(matches.isEmpty()) "No added projects match: "+query else "Matching projects:\n"+matches.joinToString("\n"){it.fullName+" — "+it.description.ifBlank{"No description"}})
                         }
                     }
+                    cmd.equals("/clear terminal",true)->{lines=listOf("> /clear terminal","Terminal cleared. Type /help to see commands.")}
                     cmd.equals("/history",true)->log(cmd,if(commandHistory.isEmpty()) "No command history yet." else commandHistory.takeLast(20).mapIndexed{i,item->(i+1).toString()+". "+item}.joinToString("\n"))
                     cmd.equals("/clear history",true)->{commandHistory=emptyList();prefs.edit().putString("command_history","[]").apply();log(cmd,"Command history cleared.")}
                     cmd.equals("/info",true)->log(cmd,"FED-MINAL • GitHub project terminal\nOwner: "+OWNER+"\nRelease browsing and APK download commands are enabled.")
