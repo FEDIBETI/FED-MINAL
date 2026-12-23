@@ -19,6 +19,7 @@ FED-MINAL lets you add selected repositories from the `FEDIBETI` GitHub account 
 - Track and inspect multiple queued downloads.
 - Persistent command history with a clear-history command.
 - Refresh saved repository metadata from GitHub.
+- View saved project details locally with `/project info` without a network request.
 - Excludes VOIDEX and The-ZULFIQAR-Add-On from the catalogue.
 
 ## Terminal commands
@@ -29,6 +30,7 @@ FED-MINAL lets you add selected repositories from the `FEDIBETI` GitHub account 
 /list apps
 /search apps "query"
 /project open "Repository-Name"
+/project info "Repository-Name"
 /project refresh "Repository-Name"
 /remove app "Repository-Name"
 /versions
