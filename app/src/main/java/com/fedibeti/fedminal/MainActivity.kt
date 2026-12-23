@@ -661,7 +661,8 @@ private fun writeCatalogueBackup(projects:List<Project>):String = JSONObject().a
     put("projects",JSONArray(writeProjects(projects)))
 }.toString(2)
 
-private fun parseCatalogueBackup(raw:String):ApiResult<CatalogueBackup> = try {
+private fun parseCatalogueBackup(raw:String):ApiResult<CatalogueBackup> {
+    return try {
     val root=JSONObject(raw)
     if(root.optString("format")!="FED-MINAL_CATALOGUE_BACKUP") return ApiResult.Missing
     if(root.optInt("version",-1)!=1) return ApiResult.Error("Unsupported backup version.")
@@ -687,7 +688,8 @@ private fun parseCatalogueBackup(raw:String):ApiResult<CatalogueBackup> = try {
     val unique=valid.distinctBy{it.fullName.lowercase()}
     skipped+=valid.size-unique.size
     ApiResult.Success(CatalogueBackup(unique,skipped))
-} catch(e:Exception) { ApiResult.Error("Backup JSON is invalid: "+(e.message?: "could not parse file.")) }
+    } catch(e:Exception) { ApiResult.Error("Backup JSON is invalid: "+(e.message?: "could not parse file.")) }
+}
 
 private fun readProjects(raw:String):List<Project> = try {
     val a=JSONArray(raw)
