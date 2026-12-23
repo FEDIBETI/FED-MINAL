@@ -20,6 +20,7 @@ FED-MINAL lets you add selected repositories from the `FEDIBETI` GitHub account 
 - APK download queue through Android DownloadManager, with HTTPS/GitHub URL validation and duplicate-active-download prevention.
 - Track and inspect multiple queued downloads.
 - Persistent command history with a clear-history command.
+- Local `/stats` summary for saved projects, combined stars, tracked downloads, command history, and catalogue sorting; it does not make a network request.
 - Clear terminal output independently of saved command history.
 - Refresh saved repository metadata from GitHub.
 - Confirmation-based project removal with `/remove confirm` and `/remove cancel`; this only changes the local catalogue.
@@ -50,6 +51,7 @@ FED-MINAL lets you add selected repositories from the `FEDIBETI` GitHub account 
 /downloads
 /history
 /clear history
+/stats
 /clear terminal
 /info
 ```
