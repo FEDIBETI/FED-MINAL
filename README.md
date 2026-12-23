@@ -9,6 +9,7 @@ FED-MINAL lets you add selected repositories from the `FEDIBETI` GitHub account 
 - Dark Eclipse-inspired Android interface with electric-blue accents.
 - Persistent project catalogue stored on the device.
 - Search the saved catalogue by repository name, full name, or description.
+- Sort the catalogue by name, star count, or recently added order; the selected sort preference is saved.
 - Explicit repository adding through the terminal using the GitHub REST API.
 - Project cards with repository icon, description, and star count.
 - Project details page with a link to the GitHub repository.
@@ -18,6 +19,7 @@ FED-MINAL lets you add selected repositories from the `FEDIBETI` GitHub account 
 - APK download queue through Android DownloadManager, with HTTPS/GitHub URL validation and duplicate-active-download prevention.
 - Track and inspect multiple queued downloads.
 - Persistent command history with a clear-history command.
+- Clear terminal output independently of saved command history.
 - Refresh saved repository metadata from GitHub.
 - Confirmation-based project removal with `/remove confirm` and `/remove cancel`; this only changes the local catalogue.
 - View saved project details locally with `/project info` without a network request.
@@ -30,6 +32,7 @@ FED-MINAL lets you add selected repositories from the `FEDIBETI` GitHub account 
 /add app "Repository-Name"
 /list apps
 /search apps "query"
+/sort apps name|stars|recent
 /project open "Repository-Name"
 /project info "Repository-Name"
 /project refresh "Repository-Name"
@@ -45,6 +48,7 @@ FED-MINAL lets you add selected repositories from the `FEDIBETI` GitHub account 
 /downloads
 /history
 /clear history
+/clear terminal
 /info
 ```
 
