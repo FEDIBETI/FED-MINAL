@@ -215,11 +215,12 @@ class MainActivity:ComponentActivity() {
                             val manager=getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
                             val report=records.takeLast(20).map { record ->
                                 val cursor=manager.query(DownloadManager.Query().setFilterById(record.id))
-                                val status=if(cursor!=null && cursor.moveToFirst()) {
-                                    val st=cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
-                                    cursor.close()
-                                    when(st){DownloadManager.STATUS_SUCCESSFUL->"Completed";DownloadManager.STATUS_FAILED->"Failed";DownloadManager.STATUS_RUNNING->"Downloading";DownloadManager.STATUS_PAUSED->"Paused";else->"Pending"}
-                                } else "Not found"
+                                val status=cursor?.use { c ->
+                                    if(c.moveToFirst()) {
+                                        val st=c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                                        when(st){DownloadManager.STATUS_SUCCESSFUL->"Completed";DownloadManager.STATUS_FAILED->"Failed";DownloadManager.STATUS_RUNNING->"Downloading";DownloadManager.STATUS_PAUSED->"Paused";else->"Pending"}
+                                    } else "Not found"
+                                } ?: "Not found"
                                 record.name+" — "+status
                             }
                             log(cmd,report.joinToString("\n"))
