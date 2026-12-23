@@ -1,0 +1,49 @@
+# Gradle
+.gradle/
+**/build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+.local.properties
+.externalNativeBuild/
+.cxx/
+captures/
+.navigation/
+
+# Android build outputs
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Kotlin
+.kotlin/
+
+# Rust
+**/target/
+**/*.rs.bk
+Cargo.lock
+!app/rust/Cargo.lock
+
+# Native build outputs
+*.so
+*.dylib
+*.dll
+*.o
+*.a
+
+# Signing keys and secrets
+*.jks
+*.keystore
+key.properties
+secrets.properties
+.env
+.env.*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
