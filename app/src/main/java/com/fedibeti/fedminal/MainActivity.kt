@@ -193,9 +193,9 @@ class MainActivity:ComponentActivity() {
                                     val release=if(version.equals("latest",true)) result.value.firstOrNull() else result.value.firstOrNull{it.tag.equals(version,true)||it.tag.removePrefix("v").equals(version.removePrefix("v"),true)}
                                     if(release==null) "Release not found: "+version
                                     else if(release.assets.isEmpty()) "Release "+release.tag+" has no uploaded assets."
-                                    else "Assets in "+fullName+" "+release.tag+":\\n"+release.assets.joinToString("\\n"){it.name+" — "+formatBytes(it.size)+" — "+it.downloads+" downloads"+if(it.name.endsWith(".apk",true)) " [APK]" else ""}
+                                    else "Assets in "+fullName+" "+release.tag+":\n"+release.assets.joinToString("\n"){it.name+" — "+formatBytes(it.size)+" — "+it.downloads+" downloads"+if(it.name.endsWith(".apk",true)) " [APK]" else ""}
                                 }
-                                ApiResult.Missing -> "No published releases found for "+fullName+".
+                                ApiResult.Missing -> "No published releases found for "+fullName+".",
                                 is ApiResult.Error -> "GitHub error: "+result.message
                             }
                         }
