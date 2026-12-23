@@ -110,6 +110,16 @@ class MainActivity:ComponentActivity() {
                             }
                         }
                     }
+                    cmd.startsWith("/project open ",true)->{
+                        val repo=cmd.substringAfter("/project open ").trim().removeSurrounding("\\\"").removeSurrounding("'")
+                        val project=projects.firstOrNull{it.name.equals(repo,true)||it.fullName.equals(repo,true)}
+                        if(project==null) log(cmd,"Project not found in catalogue. Add it first with /add app.")
+                        else {
+                            selectedProject=project
+                            projectReleaseText="Release information has not been loaded yet."
+                            log(cmd,"Opened project details for "+project.fullName+".")
+                        }
+                    }
                     cmd.startsWith("/project refresh ",true)->{
                         val repo=cmd.substringAfter("/project refresh ").trim().removeSurrounding("\\\"").removeSurrounding("'")
                         val index=projects.indexOfFirst{it.name.equals(repo,true)||it.fullName.equals(repo,true)}
