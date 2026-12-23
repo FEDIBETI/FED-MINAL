@@ -96,7 +96,7 @@ class MainActivity:ComponentActivity() {
                     prefs.edit().putString("command_history",writeHistory(commandHistory)).apply()
                 }
                 when {
-                    cmd.equals("/help",true)->log(cmd,"Commands:\n/help\n/list apps\n/search apps \"query\"\n/sort apps name|stars|recent\n/add app \"Repository-Name\"\n/open repo \"Repository-Name\"\n/open releases \"Repository-Name\"\n/project open \"Repository-Name\"\n/project info \"Repository-Name\"\n/project check \"Repository-Name\"\n/project refresh \"Repository-Name\"\n/remove app \"Repository-Name\"\n/versions [\"Repository-Name\"]\n/changelog [\"Repository-Name\"]\n/release assets \"latest\" [from \"Repository-Name\"]\n/open release \"latest\" [from \"Repository-Name\"]\n/download version \"latest\" [from \"Repository-Name\"]\n/downloads\n/history\n/clear history\n/copy project \"Repository-Name\"\n/copy history\n/stats\n/copy catalogue\n/clear terminal\n/info")
+                    cmd.equals("/help",true)->log(cmd,"Commands:\n/help\n/list apps\n/search apps \"query\"\n/sort apps name|stars|recent\n/add app \"Repository-Name\"\n/open repo \"Repository-Name\"\n/open releases \"Repository-Name\"\n/project open \"Repository-Name\"\n/project info \"Repository-Name\"\n/project check \"Repository-Name\"\n/project refresh \"Repository-Name\"\n/remove app \"Repository-Name\"\n/versions [\"Repository-Name\"]\n/changelog [\"Repository-Name\"]\n/release assets \"latest\" [from \"Repository-Name\"]\n/open release \"latest\" [from \"Repository-Name\"]\n/copy release \"latest\" [from \"Repository-Name\"]\n/download version \"latest\" [from \"Repository-Name\"]\n/downloads\n/history\n/clear history\n/copy project \"Repository-Name\"\n/copy history\n/stats\n/copy catalogue\n/clear terminal\n/info")
                     cmd.equals("/list apps",true)->log(cmd,if(sortedProjects.isEmpty()) "Catalogue empty. Try /add app \"Draxzix-Player\"." else sortedProjects.joinToString("\n"){it.fullName})
                     cmd.startsWith("/sort apps ",true)->{
                         val mode=cmd.substringAfter("/sort apps ").trim().lowercase()
@@ -352,6 +352,35 @@ class MainActivity:ComponentActivity() {
                                 }
                                 ApiResult.Missing -> "No published releases found for "+fullName+"."
                                 is ApiResult.Error -> "GitHub error: "+result.message
+                            }
+                        }
+                    }
+                    cmd.startsWith("/copy release ",true)->{
+                        val rawTarget=cmd.substringAfter("/copy release ").trim()
+                        val fromIndex=rawTarget.lastIndexOf(" from ")
+                        val version=(if(fromIndex>=0) rawTarget.substring(0,fromIndex) else rawTarget).trim().removeSurrounding("\"").removeSurrounding("'")
+                        val targetRepo=if(fromIndex>=0) rawTarget.substring(fromIndex+6).trim().removeSurrounding("\"").removeSurrounding("'") else ""
+                        val fullName=if(targetRepo.isBlank()) OWNER+"/"+REPOSITORY else projects.firstOrNull{it.name.equals(targetRepo,true)||it.fullName.equals(targetRepo,true)}?.fullName
+                        if(fullName==null) log(cmd,"Project not found. Add it first with /add app.")
+                        else if(version.isBlank()) log(cmd,"Usage: /copy release \"latest\" [from \"Repository-Name\"]")
+                        else {
+                            busy=true; append("> "+cmd); append("Finding release link for "+fullName+" ...")
+                            scope.launch {
+                                when(val result=withContext(Dispatchers.IO){fetchReleases(fullName)}) {
+                                    is ApiResult.Success -> {
+                                        val release=if(version.equals("latest",true)) result.value.firstOrNull() else result.value.firstOrNull{it.tag.equals(version,true)||it.tag.removePrefix("v").equals(version.removePrefix("v"),true)}
+                                        if(release==null) append("Release not found: "+version)
+                                        else {
+                                            val clipboard=getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                            clipboard.setPrimaryClip(ClipData.newPlainText(fullName+" "+release.tag,release.url))
+                                            append("Copied "+fullName+" release "+release.tag+" link to the clipboard.")
+                                            Toast.makeText(this@MainActivity,"Release link copied",Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                    ApiResult.Missing -> append("No published releases found for "+fullName+".")
+                                    is ApiResult.Error -> append("GitHub error: "+result.message)
+                                }
+                                busy=false
                             }
                         }
                     }
