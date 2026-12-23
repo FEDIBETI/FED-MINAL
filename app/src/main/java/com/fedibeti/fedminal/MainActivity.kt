@@ -49,6 +49,7 @@ private val excluded = setOf("voidex", "the-zulfiqar-add-on")
 private data class Project(val name:String,val fullName:String,val description:String,val url:String,val icon:String,val stars:Int)
 private data class Release(val tag:String,val title:String,val date:String,val notes:String,val assets:List<ReleaseAsset>)
 private data class ReleaseAsset(val name:String,val url:String)
+private data class DownloadRecord(val name:String,val id:Long)
 private sealed class ApiResult<out T> {
     data class Success<T>(val value:T):ApiResult<T>()
     data object Missing:ApiResult<Nothing>()
@@ -62,6 +63,7 @@ class MainActivity:ComponentActivity() {
         setContent {
             var projects by remember { mutableStateOf(readProjects(prefs.getString("projects","[]")!!)) }
             var command by remember { mutableStateOf("") }
+            var commandHistory by remember { mutableStateOf(readHistory(prefs.getString("command_history","[]")!!)) }
             var busy by remember { mutableStateOf(false) }
             var selectedProject by remember { mutableStateOf<Project?>(null) }
             var projectReleaseText by remember { mutableStateOf("Release information has not been loaded yet.") }
@@ -83,9 +85,15 @@ class MainActivity:ComponentActivity() {
             fun runCommand(raw:String) {
                 val cmd=raw.trim()
                 if(cmd.isBlank() || busy) return
+                if(commandHistory.lastOrNull()!=cmd) {
+                    commandHistory=(commandHistory+cmd).takeLast(50)
+                    prefs.edit().putString("command_history",writeHistory(commandHistory)).apply()
+                }
                 when {
-                    cmd.equals("/help",true)->log(cmd,"Commands:\n/help\n/list apps\n/add app \"Repository-Name\"\n/project open \"Repository-Name\"\n/project refresh \"Repository-Name\"\n/remove app \"Repository-Name\"\n/versions [\"Repository-Name\"]\n/changelog [\"Repository-Name\"]\n/download version \"latest\" [from \"Repository-Name\"]\n/downloads\n/info")
+                    cmd.equals("/help",true)->log(cmd,"Commands:\n/help\n/list apps\n/add app \"Repository-Name\"\n/project open \"Repository-Name\"\n/project refresh \"Repository-Name\"\n/remove app \"Repository-Name\"\n/versions [\"Repository-Name\"]\n/changelog [\"Repository-Name\"]\n/download version \"latest\" [from \"Repository-Name\"]\n/downloads\n/history\n/clear history\n/info")
                     cmd.equals("/list apps",true)->log(cmd,if(projects.isEmpty()) "Catalogue empty. Try /add app \"Draxzix-Player\"." else projects.joinToString("\n"){it.fullName})
+                    cmd.equals("/history",true)->log(cmd,if(commandHistory.isEmpty()) "No command history yet." else commandHistory.takeLast(20).mapIndexed{i,item->(i+1).toString()+". "+item}.joinToString("\n"))
+                    cmd.equals("/clear history",true)->{commandHistory=emptyList();prefs.edit().putString("command_history","[]").apply();log(cmd,"Command history cleared.")}
                     cmd.equals("/info",true)->log(cmd,"FED-MINAL • GitHub project terminal\nOwner: "+OWNER+"\nRelease browsing and APK download commands are enabled.")
                     cmd.startsWith("/add app ",true)->{
                         val repo=cmd.substringAfter("/add app ").trim().removeSurrounding("\"").removeSurrounding("'")
@@ -189,7 +197,8 @@ class MainActivity:ComponentActivity() {
                                         if(apk==null) "Release "+release.tag+" has no APK asset."
                                         else {
                                             val id=enqueueApkDownload(this@MainActivity,apk)
-                                            prefs.edit().putString("last_download_name",apk.name).putLong("last_download_id",id).apply()
+                                            val records=readDownloads(prefs.getString("downloads","[]")!!)
+                                            prefs.edit().putString("downloads",writeDownloads((records+DownloadRecord(apk.name,id)).takeLast(50))).apply()
                                             "Download queued: "+apk.name+"\nCheck Android notifications for progress. The APK will be saved in FED-MINAL's Downloads folder."
                                         }
                                     }
@@ -200,18 +209,20 @@ class MainActivity:ComponentActivity() {
                         }
                     }
                     cmd.equals("/downloads",true)->{
-                        val name=prefs.getString("last_download_name",null)
-                        val id=prefs.getLong("last_download_id",-1L)
-                        if(name==null || id<0) log(cmd,"No FED-MINAL downloads have been started on this device.")
+                        val records=readDownloads(prefs.getString("downloads","[]")!!)
+                        if(records.isEmpty()) log(cmd,"No FED-MINAL downloads have been started on this device.")
                         else {
                             val manager=getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-                            val cursor=manager.query(DownloadManager.Query().setFilterById(id))
-                            val status=if(cursor!=null && cursor.moveToFirst()) {
-                                val s=cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
-                                cursor.close()
-                                when(s){DownloadManager.STATUS_SUCCESSFUL->"Completed";DownloadManager.STATUS_FAILED->"Failed";DownloadManager.STATUS_RUNNING->"Downloading";DownloadManager.STATUS_PAUSED->"Paused";else->"Pending"}
-                            } else "Not found in download manager"
-                            log(cmd,name+" — "+status)
+                            val report=records.takeLast(20).map { record ->
+                                val cursor=manager.query(DownloadManager.Query().setFilterById(record.id))
+                                val status=if(cursor!=null && cursor.moveToFirst()) {
+                                    val st=cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                                    cursor.close()
+                                    when(st){DownloadManager.STATUS_SUCCESSFUL->"Completed";DownloadManager.STATUS_FAILED->"Failed";DownloadManager.STATUS_RUNNING->"Downloading";DownloadManager.STATUS_PAUSED->"Paused";else->"Pending"}
+                                } else "Not found"
+                                record.name+" — "+status
+                            }
+                            log(cmd,report.joinToString("\n"))
                         }
                     }
                     else->log(cmd,"Unknown command. Type /help.")
@@ -366,5 +377,26 @@ private fun readProjects(raw:String):List<Project> = try {
 private fun writeProjects(list:List<Project>):String {
     val a=JSONArray()
     list.forEach{p->a.put(JSONObject().apply{put("name",p.name);put("fullName",p.fullName);put("description",p.description);put("url",p.url);put("icon",p.icon);put("stars",p.stars)})}
+    return a.toString()
+}
+private fun readHistory(raw:String):List<String> = try {
+    val a=JSONArray(raw)
+    (0 until a.length()).mapNotNull{a.optString(it).takeIf{v->v.isNotBlank()}}
+} catch(_:Exception){emptyList()}
+private fun writeHistory(items:List<String>):String {
+    val a=JSONArray()
+    items.forEach{a.put(it)}
+    return a.toString()
+}
+private fun readDownloads(raw:String):List<DownloadRecord> = try {
+    val a=JSONArray(raw)
+    (0 until a.length()).mapNotNull{i->
+        val j=a.optJSONObject(i)?:return@mapNotNull null
+        DownloadRecord(j.optString("name"),j.optLong("id",-1L)).takeIf{it.id>=0}
+    }
+} catch(_:Exception){emptyList()}
+private fun writeDownloads(items:List<DownloadRecord>):String {
+    val a=JSONArray()
+    items.forEach{d->a.put(JSONObject().apply{put("name",d.name);put("id",d.id)})}
     return a.toString()
 }
