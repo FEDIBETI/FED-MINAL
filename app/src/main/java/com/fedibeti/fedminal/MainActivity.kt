@@ -64,6 +64,7 @@ class MainActivity:ComponentActivity() {
             var projects by remember { mutableStateOf(readProjects(prefs.getString("projects","[]")!!)) }
             var command by remember { mutableStateOf("") }
             var sortMode by remember { mutableStateOf(prefs.getString("sort_mode","name") ?: "name") }
+            var pendingRemoval by remember { mutableStateOf<String?>(null) }
             val sortedProjects=when(sortMode) { "stars" -> projects.sortedWith(compareByDescending<Project>{it.stars}.thenBy{it.name.lowercase()}); "recent" -> projects; else -> projects.sortedBy{it.name.lowercase()} }
             var commandHistory by remember { mutableStateOf(readHistory(prefs.getString("command_history","[]")!!)) }
             var busy by remember { mutableStateOf(false) }
@@ -171,10 +172,25 @@ class MainActivity:ComponentActivity() {
                             }
                         }
                     }
+                    cmd.equals("/remove confirm",true)->{
+                        val name=pendingRemoval
+                        if(name==null) log(cmd,"No pending removal. Use /remove app \"Repository-Name\" first.")
+                        else {
+                            val next=projects.filterNot{it.name.equals(name,true)||it.fullName.equals(name,true)}
+                            save(next)
+                            pendingRemoval=null
+                            log(cmd,"Removed "+name+" from your catalogue. The GitHub repository was not affected.")
+                        }
+                    }
+                    cmd.equals("/remove cancel",true)->{
+                        pendingRemoval=null
+                        log(cmd,"Pending removal cancelled.")
+                    }
                     cmd.startsWith("/remove app ",true)->{
                         val name=cmd.substringAfter("/remove app ").trim().removeSurrounding("\"").removeSurrounding("'")
-                        val next=projects.filterNot{it.name.equals(name,true)||it.fullName.equals(name,true)}
-                        if(next.size==projects.size) log(cmd,"Project not found in catalogue.") else {save(next);log(cmd,"Removed "+name+".")}
+                        val project=projects.firstOrNull{it.name.equals(name,true)||it.fullName.equals(name,true)}
+                        if(project==null) log(cmd,"Project not found in catalogue.")
+                        else {pendingRemoval=project.name;log(cmd,"Confirm removal of "+project.fullName+"? This only removes it from FED-MINAL, not GitHub. Type /remove confirm to continue or /remove cancel to keep it.")}
                     }
                     cmd.startsWith("/versions",true)->{
                         val target=cmd.removePrefix("/versions").trim().removeSurrounding("\"").removeSurrounding("'")
