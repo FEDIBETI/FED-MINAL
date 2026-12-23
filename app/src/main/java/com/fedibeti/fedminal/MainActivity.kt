@@ -96,7 +96,7 @@ class MainActivity:ComponentActivity() {
                     prefs.edit().putString("command_history",writeHistory(commandHistory)).apply()
                 }
                 when {
-                    cmd.equals("/help",true)->log(cmd,"Commands:\n/help\n/list apps\n/search apps \"query\"\n/sort apps name|stars|recent\n/add app \"Repository-Name\"\n/open repo \"Repository-Name\"\n/project open \"Repository-Name\"\n/project info \"Repository-Name\"\n/project refresh \"Repository-Name\"\n/remove app \"Repository-Name\"\n/versions [\"Repository-Name\"]\n/changelog [\"Repository-Name\"]\n/release assets \"latest\" [from \"Repository-Name\"]\n/open release \"latest\" [from \"Repository-Name\"]\n/download version \"latest\" [from \"Repository-Name\"]\n/downloads\n/history\n/clear history\n/copy project \"Repository-Name\"\n/copy history\n/stats\n/copy catalogue\n/clear terminal\n/info")
+                    cmd.equals("/help",true)->log(cmd,"Commands:\n/help\n/list apps\n/search apps \"query\"\n/sort apps name|stars|recent\n/add app \"Repository-Name\"\n/open repo \"Repository-Name\"\n/project open \"Repository-Name\"\n/project info \"Repository-Name\"\n/project check \"Repository-Name\"\n/project refresh \"Repository-Name\"\n/remove app \"Repository-Name\"\n/versions [\"Repository-Name\"]\n/changelog [\"Repository-Name\"]\n/release assets \"latest\" [from \"Repository-Name\"]\n/open release \"latest\" [from \"Repository-Name\"]\n/download version \"latest\" [from \"Repository-Name\"]\n/downloads\n/history\n/clear history\n/copy project \"Repository-Name\"\n/copy history\n/stats\n/copy catalogue\n/clear terminal\n/info")
                     cmd.equals("/list apps",true)->log(cmd,if(sortedProjects.isEmpty()) "Catalogue empty. Try /add app \"Draxzix-Player\"." else sortedProjects.joinToString("\n"){it.fullName})
                     cmd.startsWith("/sort apps ",true)->{
                         val mode=cmd.substringAfter("/sort apps ").trim().lowercase()
@@ -206,6 +206,30 @@ class MainActivity:ComponentActivity() {
                         val project=projects.firstOrNull{it.name.equals(repo,true)||it.fullName.equals(repo,true)}
                         if(project==null) log(cmd,"Project not found in catalogue. Add it first with /add app.")
                         else log(cmd,"PROJECT INFO\nName: "+project.name+"\nRepository: "+project.fullName+"\nDescription: "+project.description.ifBlank{"No description"}+"\nStars: "+project.stars+"\nURL: "+project.url+"\nUse /project refresh to update saved metadata.")
+                    }
+                    cmd.startsWith("/project check ",true)->{
+                        val repo=cmd.substringAfter("/project check ").trim().removeSurrounding("\"").removeSurrounding("'")
+                        val project=projects.firstOrNull{it.name.equals(repo,true)||it.fullName.equals(repo,true)}
+                        if(repo.isBlank()) log(cmd,"Usage: /project check \"Repository-Name\"")
+                        else if(project==null) log(cmd,"Project not found in catalogue. Add it first with /add app.")
+                        else {
+                            busy=true; append("> "+cmd); append("Checking "+project.fullName+" on GitHub ...")
+                            scope.launch {
+                                when(val result=withContext(Dispatchers.IO){lookupRepository(project.name)}) {
+                                    is ApiResult.Success -> {
+                                        val latest=result.value
+                                        val changes=mutableListOf<String>()
+                                        if(latest.description!=project.description) changes.add("Description has changed.")
+                                        if(latest.stars!=project.stars) changes.add("Stars: "+project.stars+" -> "+latest.stars)
+                                        if(latest.url!=project.url) changes.add("Repository URL has changed.")
+                                        append(if(changes.isEmpty()) "No metadata changes detected for "+project.fullName+"." else "GitHub metadata changes for "+project.fullName+":\n"+changes.joinToString("\n")+"\nUse /project refresh to save the latest details.")
+                                    }
+                                    ApiResult.Missing -> append("Repository was not found on GitHub.")
+                                    is ApiResult.Error -> append("Check failed: "+result.message)
+                                }
+                                busy=false
+                            }
+                        }
                     }
                     cmd.startsWith("/project refresh ",true)->{
                         val repo=cmd.substringAfter("/project refresh ").trim().removeSurrounding("\\\"").removeSurrounding("'")
