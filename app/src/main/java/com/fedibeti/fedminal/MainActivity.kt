@@ -146,7 +146,7 @@ class MainActivity:ComponentActivity() {
                         val targetRepo=if(fromIndex>=0) rawTarget.substring(fromIndex+6).trim().removeSurrounding("\"").removeSurrounding("'") else ""
                         val fullName=if(targetRepo.isBlank()) OWNER+"/"+REPOSITORY else projects.firstOrNull{it.name.equals(targetRepo,true)||it.fullName.equals(targetRepo,true)}?.fullName
                         if(fullName==null) log(cmd,"Project not found. Add it first with /add app.")
-                        else if(version.isBlank()) log(cmd,"Usage: /download version \\"latest\\" [from \\"Repository-Name\\"]")
+                        else if(version.isBlank()) log(cmd,"Usage: /download version \"latest\" [from \"Repository-Name\"]")
                         else launchLookup(cmd) {
                             when(val result=fetchReleases(fullName)) {
                                 is ApiResult.Success -> {
