@@ -111,7 +111,7 @@ class MainActivity:ComponentActivity() {
                     cmd.equals("/clear terminal",true)->{lines=listOf("> /clear terminal","Terminal cleared. Type /help to see commands.")}
                     cmd.equals("/history",true)->log(cmd,if(commandHistory.isEmpty()) "No command history yet." else commandHistory.takeLast(20).mapIndexed{i,item->(i+1).toString()+". "+item}.joinToString("\n"))
                     cmd.equals("/clear history",true)->{commandHistory=emptyList();prefs.edit().putString("command_history","[]").apply();log(cmd,"Command history cleared.")}
-                    cmd.equals("/info",true)->log(cmd,"FED-MINAL • GitHub project terminal\nOwner: "+OWNER+"\nRelease browsing and APK download commands are enabled.")
+                    cmd.equals("/stats",true)->{\n                        val downloads=readDownloads(prefs.getString("downloads","[]")!!)\n                        val totalStars=projects.sumOf{it.stars}\n                        log(cmd,"FED-MINAL LOCAL STATS\\nSaved projects: "+projects.size+"\\nCombined GitHub stars: "+totalStars+"\\nTracked downloads: "+downloads.size+"\\nSaved command history: "+commandHistory.size+"\\nCatalogue sort: "+sortMode+"\\nNo GitHub request was made.")\n                    }\n                    cmd.equals("/info",true)->log(cmd,"FED-MINAL • GitHub project terminal\nOwner: "+OWNER+"\nRelease browsing and APK download commands are enabled.")
                     cmd.startsWith("/add app ",true)->{
                         val repo=cmd.substringAfter("/add app ").trim().removeSurrounding("\"").removeSurrounding("'")
                         when {
