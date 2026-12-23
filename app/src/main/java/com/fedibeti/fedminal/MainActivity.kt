@@ -8,6 +8,7 @@ import android.os.Environment
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -26,6 +27,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -60,6 +63,9 @@ class MainActivity:ComponentActivity() {
             var projects by remember { mutableStateOf(readProjects(prefs.getString("projects","[]")!!)) }
             var command by remember { mutableStateOf("") }
             var busy by remember { mutableStateOf(false) }
+            var selectedProject by remember { mutableStateOf<Project?>(null) }
+            var projectReleaseText by remember { mutableStateOf("Release information has not been loaded yet.") }
+            var loadingProjectReleases by remember { mutableStateOf(false) }
             var lines by remember { mutableStateOf(listOf("FED-MINAL terminal ready.","Connected account: FEDIBETI","Type /help to see commands.")) }
             val scope=rememberCoroutineScope()
             fun save(list:List<Project>) { projects=list; prefs.edit().putString("projects",writeProjects(list)).apply() }
@@ -179,7 +185,7 @@ class MainActivity:ComponentActivity() {
                         }
                     } else LazyColumn(Modifier.heightIn(max=210.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         items(projects,key={it.fullName}) { p ->
-                            Row(Modifier.fillMaxWidth().background(panel,RoundedCornerShape(12.dp)).padding(12.dp),verticalAlignment=Alignment.CenterVertically) {
+                            Row(Modifier.fillMaxWidth().background(panel,RoundedCornerShape(12.dp)).clickable { selectedProject=p; projectReleaseText="Release information has not been loaded yet." }.padding(12.dp),verticalAlignment=Alignment.CenterVertically) {
                                 AsyncImage(model=p.icon,contentDescription=p.name+" icon",modifier=Modifier.size(42.dp).background(Color(0xFF1C2B40),CircleShape))
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) { Text(p.name,color=Color.White,fontSize=14.sp); Text(p.description.ifBlank{p.fullName},color=muted,fontSize=11.sp,maxLines=2) }
@@ -207,6 +213,45 @@ class MainActivity:ComponentActivity() {
                         }
                     }
                     Text("GITHUB API CONNECTED • FEDIBETI",color=muted,fontSize=9.sp)
+                }
+                selectedProject?.let { project ->
+                    Dialog(onDismissRequest={selectedProject=null},properties=DialogProperties(usePlatformDefaultWidth=false)) {
+                        Column(Modifier.fillMaxSize().padding(14.dp).background(bg,RoundedCornerShape(20.dp)).padding(22.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
+                            Text("PROJECT DETAILS",color=blue,fontSize=11.sp,letterSpacing=2.sp)
+                            Row(verticalAlignment=Alignment.CenterVertically) {
+                                AsyncImage(model=project.icon,contentDescription=project.name+" icon",modifier=Modifier.size(54.dp).background(panel,CircleShape))
+                                Spacer(Modifier.width(14.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(project.name,color=Color.White,fontSize=21.sp)
+                                    Text(project.fullName,color=muted,fontSize=12.sp)
+                                }
+                            }
+                            HorizontalDivider(color=Color(0xFF23344A))
+                            Text(project.description.ifBlank{"No repository description provided."},color=Color(0xFFD2DCE8),fontSize=14.sp)
+                            Text("★  "+project.stars+" stars",color=blue,fontSize=13.sp)
+                            Text("Repository: "+project.url,color=muted,fontSize=11.sp)
+                            Text("Downloads are only started through terminal commands. Opening this page does not download anything.",color=muted,fontSize=12.sp)
+                            Text("LATEST RELEASE",color=blue,fontSize=11.sp,letterSpacing=1.5.sp)
+                            Text(projectReleaseText,color=Color(0xFFD2DCE8),fontSize=12.sp)
+                            Spacer(Modifier.weight(1f))
+                            Button(onClick={
+                                loadingProjectReleases=true
+                                scope.launch {
+                                    val result=withContext(Dispatchers.IO){fetchReleases(project.fullName)}
+                                    projectReleaseText=when(result) {
+                                        is ApiResult.Success -> result.value.firstOrNull()?.let{it.tag+" — "+it.title+"\n"+it.date+"\n"+it.notes.ifBlank{"No release notes provided."}} ?: "No published releases for this project."
+                                        ApiResult.Missing -> "No published releases for this project."
+                                        is ApiResult.Error -> "Could not load releases: "+result.message
+                                    }
+                                    loadingProjectReleases=false
+                                }
+                            },enabled=!loadingProjectReleases,modifier=Modifier.fillMaxWidth()) {
+                                Text(if(loadingProjectReleases) "LOADING..." else "LOAD LATEST RELEASE")
+                            }
+                            OutlinedButton(onClick={runCatching { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,Uri.parse(project.url))) }},modifier=Modifier.fillMaxWidth()) { Text("OPEN GITHUB") }
+                            TextButton(onClick={selectedProject=null},modifier=Modifier.fillMaxWidth()) { Text("CLOSE",color=blue) }
+                        }
+                    }
                 }
             }
         }
