@@ -1,6 +1,10 @@
 package com.fedibeti.fedminal
 
+import android.app.DownloadManager
+import android.content.Context
+import android.net.Uri
 import android.os.Bundle
+import android.os.Environment
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -36,12 +40,16 @@ private val panel = Color(0xFF101A2A)
 private val blue = Color(0xFF36A3FF)
 private val muted = Color(0xFF8B9BB0)
 private const val OWNER = "FEDIBETI"
+private const val REPOSITORY = "FED-MINAL"
 private val excluded = setOf("voidex", "the-zulfiqar-add-on")
+
 private data class Project(val name:String,val fullName:String,val description:String,val url:String,val icon:String,val stars:Int)
-private sealed class Lookup {
-    data class Found(val project:Project):Lookup()
-    data object Missing:Lookup()
-    data class Error(val message:String):Lookup()
+private data class Release(val tag:String,val title:String,val date:String,val notes:String,val assets:List<ReleaseAsset>)
+private data class ReleaseAsset(val name:String,val url:String)
+private sealed class ApiResult<out T> {
+    data class Success<T>(val value:T):ApiResult<T>()
+    data object Missing:ApiResult<Nothing>()
+    data class Error(val message:String):ApiResult<Nothing>()
 }
 
 class MainActivity:ComponentActivity() {
@@ -55,14 +63,24 @@ class MainActivity:ComponentActivity() {
             var lines by remember { mutableStateOf(listOf("FED-MINAL terminal ready.","Connected account: FEDIBETI","Type /help to see commands.")) }
             val scope=rememberCoroutineScope()
             fun save(list:List<Project>) { projects=list; prefs.edit().putString("projects",writeProjects(list)).apply() }
-            fun log(cmd:String,msg:String) { lines=(lines+("> "+cmd)+msg).takeLast(100) }
+            fun append(msg:String) { lines=(lines+msg).takeLast(120) }
+            fun log(cmd:String,msg:String) { append("> "+cmd); append(msg) }
+            fun launchLookup(cmd:String, action:suspend ()->String) {
+                busy=true
+                append("> "+cmd)
+                scope.launch {
+                    val message=withContext(Dispatchers.IO) { try { action() } catch(e:Exception) { "Request failed: "+(e.message?: "Network unavailable.") } }
+                    append(message)
+                    busy=false
+                }
+            }
             fun runCommand(raw:String) {
                 val cmd=raw.trim()
                 if(cmd.isBlank() || busy) return
                 when {
-                    cmd.equals("/help",true)->log(cmd,"Commands:\n/help\n/list apps\n/add app \"Repository-Name\"\n/remove app \"Repository-Name\"\n/info")
+                    cmd.equals("/help",true)->log(cmd,"Commands:\n/help\n/list apps\n/add app \"Repository-Name\"\n/remove app \"Repository-Name\"\n/versions\n/changelog\n/download version \"latest\"\n/downloads\n/info")
                     cmd.equals("/list apps",true)->log(cmd,if(projects.isEmpty()) "Catalogue empty. Try /add app \"Draxzix-Player\"." else projects.joinToString("\n"){it.fullName})
-                    cmd.equals("/info",true)->log(cmd,"FED-MINAL 0.1.0 • GitHub project terminal\nDownloads are coming in a later milestone.")
+                    cmd.equals("/info",true)->log(cmd,"FED-MINAL 0.2.0 • GitHub project terminal\nOwner: "+OWNER+"\nRelease browsing and APK download commands are enabled.")
                     cmd.startsWith("/add app ",true)->{
                         val repo=cmd.substringAfter("/add app ").trim().removeSurrounding("\"").removeSurrounding("'")
                         when {
@@ -70,16 +88,16 @@ class MainActivity:ComponentActivity() {
                             repo.lowercase() in excluded -> log(cmd,"That repository is excluded from FED-MINAL.")
                             projects.any{it.name.equals(repo,true)} -> log(cmd,"Already in your catalogue.")
                             else -> {
-                                busy=true
-                                log(cmd,"Searching GitHub for "+OWNER+"/"+repo+" ...")
+                                busy=true; append("> "+cmd); append("Searching GitHub for "+OWNER+"/"+repo+" ...")
                                 scope.launch {
-                                    when(val result=withContext(Dispatchers.IO){lookup(repo)}) {
-                                        is Lookup.Found -> {
-                                            if(projects.any{it.fullName.equals(result.project.fullName,true)}) lines=(lines+"Already in your catalogue.").takeLast(100)
-                                            else { save(projects+result.project); lines=(lines+("Added "+result.project.fullName+" to your catalogue.")).takeLast(100) }
+                                    when(val result=withContext(Dispatchers.IO){lookupRepository(repo)}) {
+                                        is ApiResult.Success -> {
+                                            val p=result.value
+                                            if(projects.any{it.fullName.equals(p.fullName,true)}) append("Already in your catalogue.")
+                                            else {save(projects+p);append("Added "+p.fullName+" to your catalogue.")}
                                         }
-                                        Lookup.Missing -> lines=(lines+("Repository not found under "+OWNER+". Check the spelling.")).takeLast(100)
-                                        is Lookup.Error -> lines=(lines+("GitHub lookup failed: "+result.message)).takeLast(100)
+                                        ApiResult.Missing -> append("Repository not found under "+OWNER+".")
+                                        is ApiResult.Error -> append("GitHub lookup failed: "+result.message)
                                     }
                                     busy=false
                                 }
@@ -90,6 +108,58 @@ class MainActivity:ComponentActivity() {
                         val name=cmd.substringAfter("/remove app ").trim().removeSurrounding("\"").removeSurrounding("'")
                         val next=projects.filterNot{it.name.equals(name,true)||it.fullName.equals(name,true)}
                         if(next.size==projects.size) log(cmd,"Project not found in catalogue.") else {save(next);log(cmd,"Removed "+name+".")}
+                    }
+                    cmd.equals("/versions",true)->launchLookup(cmd) {
+                        when(val result=fetchReleases()) {
+                            is ApiResult.Success -> if(result.value.isEmpty()) "No published releases found." else "Published releases:\n"+result.value.joinToString("\n"){it.tag+" — "+it.title+" ("+it.date+")"}
+                            ApiResult.Missing -> "No releases found for "+OWNER+"/"+REPOSITORY+"."
+                            is ApiResult.Error -> "GitHub error: "+result.message
+                        }
+                    }
+                    cmd.equals("/changelog",true)->launchLookup(cmd) {
+                        when(val result=fetchReleases()) {
+                            is ApiResult.Success -> result.value.firstOrNull()?.let{"Latest release: "+it.tag+"\n"+it.notes.ifBlank{"No release notes provided."}} ?: "No published release notes found."
+                            ApiResult.Missing -> "No published releases found."
+                            is ApiResult.Error -> "GitHub error: "+result.message
+                        }
+                    }
+                    cmd.startsWith("/download version ",true)->{
+                        val version=cmd.substringAfter("/download version ").trim().removeSurrounding("\"").removeSurrounding("'")
+                        if(version.isBlank()) log(cmd,"Usage: /download version \"latest\"")
+                        else launchLookup(cmd) {
+                            when(val result=fetchReleases()) {
+                                is ApiResult.Success -> {
+                                    val release=if(version.equals("latest",true)) result.value.firstOrNull() else result.value.firstOrNull{it.tag.equals(version,true)||it.tag.removePrefix("v").equals(version.removePrefix("v"),true)}
+                                    if(release==null) "Release not found: "+version
+                                    else {
+                                        val apk=release.assets.firstOrNull{it.name.endsWith(".apk",true)}
+                                        if(apk==null) "Release "+release.tag+" has no APK asset."
+                                        else {
+                                            val id=enqueueApkDownload(this@MainActivity,apk)
+                                            prefs.edit().putString("last_download_name",apk.name).putLong("last_download_id",id).apply()
+                                            "Download queued: "+apk.name+"\nCheck Android notifications for progress. The APK will be saved in FED-MINAL's Downloads folder."
+                                        }
+                                    }
+                                }
+                                ApiResult.Missing -> "No published releases found."
+                                is ApiResult.Error -> "GitHub error: "+result.message
+                            }
+                        }
+                    }
+                    cmd.equals("/downloads",true)->{
+                        val name=prefs.getString("last_download_name",null)
+                        val id=prefs.getLong("last_download_id",-1L)
+                        if(name==null || id<0) log(cmd,"No FED-MINAL downloads have been started on this device.")
+                        else {
+                            val manager=getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                            val cursor=manager.query(DownloadManager.Query().setFilterById(id))
+                            val status=if(cursor!=null && cursor.moveToFirst()) {
+                                val s=cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                                cursor.close()
+                                when(s){DownloadManager.STATUS_SUCCESSFUL->"Completed";DownloadManager.STATUS_FAILED->"Failed";DownloadManager.STATUS_RUNNING->"Downloading";DownloadManager.STATUS_PAUSED->"Paused";else->"Pending"}
+                            } else "Not found in download manager"
+                            log(cmd,name+" — "+status)
+                        }
                     }
                     else->log(cmd,"Unknown command. Type /help.")
                 }
@@ -112,17 +182,13 @@ class MainActivity:ComponentActivity() {
                             Row(Modifier.fillMaxWidth().background(panel,RoundedCornerShape(12.dp)).padding(12.dp),verticalAlignment=Alignment.CenterVertically) {
                                 AsyncImage(model=p.icon,contentDescription=p.name+" icon",modifier=Modifier.size(42.dp).background(Color(0xFF1C2B40),CircleShape))
                                 Spacer(Modifier.width(12.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(p.name,color=Color.White,fontSize=14.sp)
-                                    Text(p.description.ifBlank{p.fullName},color=muted,fontSize=11.sp,maxLines=2)
-                                }
+                                Column(Modifier.weight(1f)) { Text(p.name,color=Color.White,fontSize=14.sp); Text(p.description.ifBlank{p.fullName},color=muted,fontSize=11.sp,maxLines=2) }
                                 Text("★ "+p.stars,color=blue,fontSize=11.sp)
                             }
                         }
                     }
                     Row(verticalAlignment=Alignment.CenterVertically) {
-                        Text("TERMINAL",color=muted,fontSize=11.sp)
-                        Spacer(Modifier.weight(1f))
+                        Text("TERMINAL",color=muted,fontSize=11.sp); Spacer(Modifier.weight(1f))
                         if(busy) CircularProgressIndicator(Modifier.size(14.dp),color=blue,strokeWidth=2.dp)
                     }
                     Column(Modifier.weight(1f).fillMaxWidth().background(Color(0xFF050910),RoundedCornerShape(14.dp)).padding(14.dp)) {
@@ -147,29 +213,57 @@ class MainActivity:ComponentActivity() {
     }
 }
 
-private fun lookup(repo:String):Lookup {
+private fun enqueueApkDownload(context:Context,asset:ReleaseAsset):Long {
+    val request=DownloadManager.Request(Uri.parse(asset.url)).apply {
+        setTitle(asset.name)
+        setDescription("Downloading from FED-MINAL GitHub releases")
+        setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+        setDestinationInExternalFilesDir(context,Environment.DIRECTORY_DOWNLOADS,asset.name)
+        setAllowedOverMetered(true)
+        setAllowedOverRoaming(false)
+    }
+    return (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
+}
+
+private fun apiGet(path:String):JSONObject? {
     var c:HttpURLConnection?=null
     return try {
-        val name=java.net.URLEncoder.encode(repo,"UTF-8")
-        c=(URL("https://api.github.com/repos/"+OWNER+"/"+name).openConnection() as HttpURLConnection).apply {
-            requestMethod="GET";connectTimeout=12000;readTimeout=12000
+        c=(URL("https://api.github.com"+path).openConnection() as HttpURLConnection).apply {
+            requestMethod="GET";connectTimeout=15000;readTimeout=15000
             setRequestProperty("Accept","application/vnd.github+json")
             setRequestProperty("X-GitHub-Api-Version","2022-11-28")
             setRequestProperty("User-Agent","FED-MINAL-Android")
         }
-        when(c.responseCode) {
-            200 -> {
-                val j=JSONObject(c.inputStream.bufferedReader().use{it.readText()})
-                val n=j.optString("name",repo)
-                if(n.lowercase() in excluded) Lookup.Error("This repository is excluded.")
-                else Lookup.Found(Project(n,j.optString("full_name"),j.optString("description"),j.optString("html_url"),j.optJSONObject("owner")?.optString("avatar_url","")?:"",j.optInt("stargazers_count")))
-            }
-            404 -> Lookup.Missing
-            403,429 -> Lookup.Error("GitHub rate limit reached. Try again later.")
-            else -> Lookup.Error("GitHub returned HTTP "+c.responseCode+".")
-        }
-    } catch(e:Exception) { Lookup.Error(e.message?:"Network unavailable.") } finally { c?.disconnect() }
+        if(c.responseCode==404) null
+        else if(c.responseCode==403||c.responseCode==429) throw IllegalStateException("GitHub rate limit reached. Try again later.")
+        else if(c.responseCode !in 200..299) throw IllegalStateException("GitHub returned HTTP "+c.responseCode+".")
+        else JSONObject(c.inputStream.bufferedReader().use{it.readText()})
+    } finally { c?.disconnect() }
 }
+private fun lookupRepository(repo:String):ApiResult<Project> = try {
+    val j=apiGet("/repos/"+OWNER+"/"+java.net.URLEncoder.encode(repo,"UTF-8"))
+        ?: return ApiResult.Missing
+    val n=j.optString("name",repo)
+    if(n.lowercase() in excluded) ApiResult.Error("This repository is excluded.")
+    else ApiResult.Success(Project(n,j.optString("full_name"),j.optString("description"),j.optString("html_url"),j.optJSONObject("owner")?.optString("avatar_url","")?:"",j.optInt("stargazers_count")))
+} catch(e:Exception) { ApiResult.Error(e.message?:"Network unavailable.") }
+
+private fun fetchReleases():ApiResult<List<Release>> = try {
+    val array=apiGet("/repos/"+OWNER+"/"+REPOSITORY+"/releases")
+    if(array==null) ApiResult.Missing else {
+        val result=(0 until array.length()).mapNotNull{i->
+            val j=array.optJSONObject(i)?:return@mapNotNull null
+            val assets=j.optJSONArray("assets")?:JSONArray()
+            val parsed=(0 until assets.length()).mapNotNull{k->
+                val a=assets.optJSONObject(k)?:return@mapNotNull null
+                ReleaseAsset(a.optString("name"),a.optString("browser_download_url"))
+            }
+            Release(j.optString("tag_name"),j.optString("name",j.optString("tag_name")),j.optString("published_at").take(10),j.optString("body"),parsed)
+        }
+        ApiResult.Success(result)
+    }
+} catch(e:Exception) { ApiResult.Error(e.message?:"Network unavailable.") }
+
 private fun readProjects(raw:String):List<Project> = try {
     val a=JSONArray(raw)
     (0 until a.length()).mapNotNull{i->val j=a.optJSONObject(i)?:return@mapNotNull null
