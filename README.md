@@ -14,6 +14,7 @@ FED-MINAL lets you add selected repositories from the `FEDIBETI` GitHub account 
 - Project cards with repository icon, description, and star count.
 - Project details page with a link to the GitHub repository.
 - Open an added project's GitHub repository directly with `/open repo`.
+- Open an added project's complete GitHub Releases page with `/open releases` without starting a download.
 - Release and changelog lookup for FED-MINAL or an added project.
 - Release asset listing with file sizes and download counts.
 - Open a selected GitHub release page directly from the terminal without downloading it.
@@ -39,6 +40,7 @@ FED-MINAL lets you add selected repositories from the `FEDIBETI` GitHub account 
 /search apps "query"
 /sort apps name|stars|recent
 /open repo "Repository-Name"
+/open releases "Repository-Name"
 /project open "Repository-Name"
 /project info "Repository-Name"
 /project check "Repository-Name"
