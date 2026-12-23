@@ -84,7 +84,7 @@ class MainActivity:ComponentActivity() {
                 val cmd=raw.trim()
                 if(cmd.isBlank() || busy) return
                 when {
-                    cmd.equals("/help",true)->log(cmd,"Commands:\n/help\n/list apps\n/add app \"Repository-Name\"\n/remove app \"Repository-Name\"\n/versions\n/changelog\n/download version \"latest\"\n/downloads\n/info")
+                    cmd.equals("/help",true)->log(cmd,"Commands:\n/help\n/list apps\n/add app \"Repository-Name\"\n/remove app \"Repository-Name\"\n/versions [\"Repository-Name\"]\n/changelog [\"Repository-Name\"]\n/download version \"latest\" [from \"Repository-Name\"]\n/downloads\n/info")
                     cmd.equals("/list apps",true)->log(cmd,if(projects.isEmpty()) "Catalogue empty. Try /add app \"Draxzix-Player\"." else projects.joinToString("\n"){it.fullName})
                     cmd.equals("/info",true)->log(cmd,"FED-MINAL 0.2.0 • GitHub project terminal\nOwner: "+OWNER+"\nRelease browsing and APK download commands are enabled.")
                     cmd.startsWith("/add app ",true)->{
