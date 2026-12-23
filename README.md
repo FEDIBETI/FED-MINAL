@@ -19,6 +19,7 @@ FED-MINAL lets you add selected repositories from the `FEDIBETI` GitHub account 
 - Track and inspect multiple queued downloads.
 - Persistent command history with a clear-history command.
 - Refresh saved repository metadata from GitHub.
+- Confirmation-based project removal with `/remove confirm` and `/remove cancel`; this only changes the local catalogue.
 - View saved project details locally with `/project info` without a network request.
 - Excludes VOIDEX and The-ZULFIQAR-Add-On from the catalogue.
 
