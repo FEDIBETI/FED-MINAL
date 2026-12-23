@@ -92,7 +92,7 @@ class MainActivity:ComponentActivity() {
                     prefs.edit().putString("command_history",writeHistory(commandHistory)).apply()
                 }
                 when {
-                    cmd.equals("/help",true)->log(cmd,"Commands:\n/help\n/list apps\n/search apps \"query\"\n/add app \"Repository-Name\"\n/project open \"Repository-Name\"\n/project info \"Repository-Name\"\n/project refresh \"Repository-Name\"\n/remove app \"Repository-Name\"\n/versions [\"Repository-Name\"]\n/changelog [\"Repository-Name\"]\n/release assets \"latest\" [from \"Repository-Name\"]\n/open release \"latest\" [from \"Repository-Name\"]\n/download version \"latest\" [from \"Repository-Name\"]\n/downloads\n/history\n/clear history\n/info")
+                    cmd.equals("/help",true)->log(cmd,"Commands:\n/help\n/list apps\n/search apps \"query\"\n/sort apps name|stars|recent\n/add app \"Repository-Name\"\n/project open \"Repository-Name\"\n/project info \"Repository-Name\"\n/project refresh \"Repository-Name\"\n/remove app \"Repository-Name\"\n/versions [\"Repository-Name\"]\n/changelog [\"Repository-Name\"]\n/release assets \"latest\" [from \"Repository-Name\"]\n/open release \"latest\" [from \"Repository-Name\"]\n/download version \"latest\" [from \"Repository-Name\"]\n/downloads\n/history\n/clear history\n/info")
                     cmd.equals("/list apps",true)->log(cmd,if(projects.isEmpty()) "Catalogue empty. Try /add app \"Draxzix-Player\"." else projects.joinToString("\n"){it.fullName})
                     cmd.startsWith("/sort apps ",true)->{
                         val mode=cmd.substringAfter("/sort apps ").trim().lowercase()
