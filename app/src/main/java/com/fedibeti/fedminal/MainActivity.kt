@@ -90,7 +90,7 @@ class MainActivity:ComponentActivity() {
                     prefs.edit().putString("command_history",writeHistory(commandHistory)).apply()
                 }
                 when {
-                    cmd.equals("/help",true)->log(cmd,"Commands:\n/help\n/list apps\n/search apps \"query\"\n/add app \"Repository-Name\"\n/project open \"Repository-Name\"\n/project refresh \"Repository-Name\"\n/remove app \"Repository-Name\"\n/versions [\"Repository-Name\"]\n/changelog [\"Repository-Name\"]\n/release assets \"latest\" [from \"Repository-Name\"]\n/open release \"latest\" [from \"Repository-Name\"]\n/download version \"latest\" [from \"Repository-Name\"]\n/downloads\n/history\n/clear history\n/info")
+                    cmd.equals("/help",true)->log(cmd,"Commands:\n/help\n/list apps\n/search apps \"query\"\n/add app \"Repository-Name\"\n/project open \"Repository-Name\"\n/project info \"Repository-Name\"\n/project refresh \"Repository-Name\"\n/remove app \"Repository-Name\"\n/versions [\"Repository-Name\"]\n/changelog [\"Repository-Name\"]\n/release assets \"latest\" [from \"Repository-Name\"]\n/open release \"latest\" [from \"Repository-Name\"]\n/download version \"latest\" [from \"Repository-Name\"]\n/downloads\n/history\n/clear history\n/info")
                     cmd.equals("/list apps",true)->log(cmd,if(projects.isEmpty()) "Catalogue empty. Try /add app \"Draxzix-Player\"." else projects.joinToString("\n"){it.fullName})
                     cmd.startsWith("/search apps ",true)->{
                         val query=cmd.substringAfter("/search apps ").trim().removeSurrounding("\"").removeSurrounding("'")
@@ -135,6 +135,12 @@ class MainActivity:ComponentActivity() {
                             projectReleaseText="Release information has not been loaded yet."
                             log(cmd,"Opened project details for "+project.fullName+".")
                         }
+                    }
+                    cmd.startsWith("/project info ",true)->{
+                        val repo=cmd.substringAfter("/project info ").trim().removeSurrounding("\"").removeSurrounding("'")
+                        val project=projects.firstOrNull{it.name.equals(repo,true)||it.fullName.equals(repo,true)}
+                        if(project==null) log(cmd,"Project not found in catalogue. Add it first with /add app.")
+                        else log(cmd,"PROJECT INFO\nName: "+project.name+"\nRepository: "+project.fullName+"\nDescription: "+project.description.ifBlank{"No description"}+"\nStars: "+project.stars+"\nURL: "+project.url+"\nUse /project refresh to update saved metadata.")
                     }
                     cmd.startsWith("/project refresh ",true)->{
                         val repo=cmd.substringAfter("/project refresh ").trim().removeSurrounding("\\\"").removeSurrounding("'")
