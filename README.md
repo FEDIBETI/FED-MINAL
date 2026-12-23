@@ -11,7 +11,7 @@ FED-MINAL lets you add selected repositories from the `FEDIBETI` GitHub account 
 - Explicit repository adding through the terminal using the GitHub REST API.
 - Project cards with repository icon, description, and star count.
 - Project details page with a link to the GitHub repository.
-- Release and changelog lookup for FED-MINAL or an added project.
+- Release and changelog lookup for FED-MINAL or an added project.\n- Release asset listing with file sizes and download counts.
 - APK download queue through Android DownloadManager.
 - Track and inspect multiple queued downloads.\n- Persistent command history with a clear-history command.
 - Refresh saved repository metadata from GitHub.
