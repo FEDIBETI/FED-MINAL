@@ -1,51 +1,58 @@
 # FED-MINAL
 
-**A terminal-driven Android project manager for your GitHub releases.**
+**A terminal-driven Android project manager for GitHub repositories and releases.**
 
-FED-MINAL lets you add selected projects from the `FEDIBETI` GitHub account to a personal app catalogue, inspect their releases, and download release assets through terminal commands.
+FED-MINAL lets you add selected repositories from the `FEDIBETI` GitHub account to a personal project catalogue, inspect their details and releases, and queue APK downloads from GitHub Releases.
 
-> **Status:** Early development. Features described below are planned until implemented and tested.
+## Current functionality
 
-## Planned features
+- Dark Eclipse-inspired Android interface with electric-blue accents.
+- Persistent project catalogue stored on the device.
+- Explicit repository adding through the terminal using the GitHub REST API.
+- Project cards with repository icon, description, and star count.
+- Project details page with a link to the GitHub repository.
+- Release and changelog lookup for FED-MINAL or an added project.
+- APK download queue through Android DownloadManager.
+- Download status lookup for the most recently queued download.
+- Refresh saved repository metadata from GitHub.
+- Excludes VOIDEX and The-ZULFIQAR-Add-On from the catalogue.
 
-- Terminal-first command interface with a graphical project catalogue.
-- Add projects explicitly with `/add app "Repository-Name"`.
-- Browse project information, releases, versions, and changelogs.
-- Download APK release assets through terminal commands.
-- Persistent catalogue across app restarts.
-- Eclipse-inspired dark interface with electric-blue accents.
-
-## Example commands
+## Terminal commands
 
 ```text
 /help
-/add app "Draxzix-Player"
+/add app "Repository-Name"
 /list apps
-/info
+/project open "Repository-Name"
+/project refresh "Repository-Name"
+/remove app "Repository-Name"
 /versions
+/versions "Repository-Name"
 /changelog
+/changelog "Repository-Name"
 /download version "latest"
+/download version "1.0.0" from "Repository-Name"
 /downloads
-/update check
-/remove app "Draxzix-Player"
+/info
 ```
 
-Commands will become available as their features are implemented.
+Projects must be added before using project-specific commands. Opening a project details page does not download anything. Downloads are started only through terminal commands. Android may require user confirmation before installing a downloaded APK.
 
 ## Technology
 
 - Kotlin and Jetpack Compose — Android application and interface.
-- Rust — terminal command engine (planned).
 - Gradle Kotlin DSL — Android build configuration.
 - GitHub REST API — repository and release metadata.
+- Android DownloadManager — APK downloads.
+- Rust terminal engine — planned; the current command handling is implemented in Kotlin.
+
+## Build
+
+GitHub Actions builds a debug APK on pushes, pull requests, and manual workflow runs. The generated APK is available from the workflow's artifacts.
 
 ## Project scope
 
-FED-MINAL is intended for Android. Projects appear in the catalogue only after the user explicitly adds them. Adding a project does not download or install it. Downloads are initiated from the terminal. Android may require user confirmation before installing an APK.
-
-## Development
-
-This repository is in early development. Build and contribution instructions will be added when the initial Android project structure is ready.
+FED-MINAL is an Android project. The catalogue only contains repositories the user explicitly adds. It does not automatically add every repository in the account.
 
 ## License
 
