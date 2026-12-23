@@ -182,8 +182,8 @@ class MainActivity:ComponentActivity() {
                     cmd.startsWith("/release assets ",true)->{
                         val rawTarget=cmd.substringAfter("/release assets ").trim()
                         val fromIndex=rawTarget.lastIndexOf(" from ")
-                        val version=(if(fromIndex>=0) rawTarget.substring(0,fromIndex) else rawTarget).trim().removeSurrounding("\\\"").removeSurrounding("'")
-                        val targetRepo=if(fromIndex>=0) rawTarget.substring(fromIndex+6).trim().removeSurrounding("\\\"").removeSurrounding("'") else ""
+                        val version=(if(fromIndex>=0) rawTarget.substring(0,fromIndex) else rawTarget).trim().removeSurrounding("\"").removeSurrounding("'")
+                        val targetRepo=if(fromIndex>=0) rawTarget.substring(fromIndex+6).trim().removeSurrounding("\"").removeSurrounding("'") else ""
                         val fullName=if(targetRepo.isBlank()) OWNER+"/"+REPOSITORY else projects.firstOrNull{it.name.equals(targetRepo,true)||it.fullName.equals(targetRepo,true)}?.fullName
                         if(fullName==null) log(cmd,"Project not found. Add it first with /add app.")
                         else if(version.isBlank()) log(cmd,"Usage: /release assets \"latest\" [from \"Repository-Name\"]")
@@ -203,11 +203,11 @@ class MainActivity:ComponentActivity() {
                     cmd.startsWith("/open release ",true)->{
                         val rawTarget=cmd.substringAfter("/open release ").trim()
                         val fromIndex=rawTarget.lastIndexOf(" from ")
-                        val version=(if(fromIndex>=0) rawTarget.substring(0,fromIndex) else rawTarget).trim().removeSurrounding("\\"").removeSurrounding("'")
-                        val targetRepo=if(fromIndex>=0) rawTarget.substring(fromIndex+6).trim().removeSurrounding("\\"").removeSurrounding("'") else ""
+                        val version=(if(fromIndex>=0) rawTarget.substring(0,fromIndex) else rawTarget).trim().removeSurrounding("\"").removeSurrounding("'")
+                        val targetRepo=if(fromIndex>=0) rawTarget.substring(fromIndex+6).trim().removeSurrounding("\"").removeSurrounding("'") else ""
                         val fullName=if(targetRepo.isBlank()) OWNER+"/"+REPOSITORY else projects.firstOrNull{it.name.equals(targetRepo,true)||it.fullName.equals(targetRepo,true)}?.fullName
                         if(fullName==null) log(cmd,"Project not found. Add it first with /add app.")
-                        else if(version.isBlank()) log(cmd,"Usage: /open release \\"latest\\" [from \\"Repository-Name\\"]")
+                        else if(version.isBlank()) log(cmd,"Usage: /open release \"latest\" [from \"Repository-Name\"]")
                         else launchLookup(cmd) {
                             when(val result=fetchReleases(fullName)) {
                                 is ApiResult.Success -> {
