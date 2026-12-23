@@ -116,24 +116,24 @@ class MainActivity:ComponentActivity() {
                         if(next.size==projects.size) log(cmd,"Project not found in catalogue.") else {save(next);log(cmd,"Removed "+name+".")}
                     }
                     cmd.startsWith("/versions",true)->{
-                        val target=cmd.removePrefix("/versions").trim().removeSurrounding("\\\"").removeSurrounding("'")
+                        val target=cmd.removePrefix("/versions").trim().removeSurrounding("\"").removeSurrounding("'")
                         val fullName=if(target.isBlank()) OWNER+"/"+REPOSITORY else projects.firstOrNull{it.name.equals(target,true)||it.fullName.equals(target,true)}?.fullName
                         if(fullName==null) log(cmd,"Project not found. Add it first with /add app.")
                         else launchLookup(cmd) {
                             when(val result=fetchReleases(fullName)) {
-                                is ApiResult.Success -> if(result.value.isEmpty()) "No published releases found for "+fullName+"." else "Published releases for "+fullName+":\\n"+result.value.joinToString("\\n"){it.tag+" — "+it.title+" ("+it.date+")"}
+                                is ApiResult.Success -> if(result.value.isEmpty()) "No published releases found for "+fullName+"." else "Published releases for "+fullName+":\n"+result.value.joinToString("\n"){it.tag+" — "+it.title+" ("+it.date+")"}
                                 ApiResult.Missing -> "No releases found for "+fullName+"."
                                 is ApiResult.Error -> "GitHub error: "+result.message
                             }
                         }
                     }
                     cmd.startsWith("/changelog",true)->{
-                        val target=cmd.removePrefix("/changelog").trim().removeSurrounding("\\\"").removeSurrounding("'")
+                        val target=cmd.removePrefix("/changelog").trim().removeSurrounding("\"").removeSurrounding("'")
                         val fullName=if(target.isBlank()) OWNER+"/"+REPOSITORY else projects.firstOrNull{it.name.equals(target,true)||it.fullName.equals(target,true)}?.fullName
                         if(fullName==null) log(cmd,"Project not found. Add it first with /add app.")
                         else launchLookup(cmd) {
                             when(val result=fetchReleases(fullName)) {
-                                is ApiResult.Success -> result.value.firstOrNull()?.let{"Latest release for "+fullName+": "+it.tag+"\\n"+it.notes.ifBlank{"No release notes provided."}} ?: "No published release notes found."
+                                is ApiResult.Success -> result.value.firstOrNull()?.let{"Latest release for "+fullName+": "+it.tag+"\n"+it.notes.ifBlank{"No release notes provided."}} ?: "No published release notes found."
                                 ApiResult.Missing -> "No published releases found for "+fullName+"."
                                 is ApiResult.Error -> "GitHub error: "+result.message
                             }
@@ -142,8 +142,8 @@ class MainActivity:ComponentActivity() {
                     cmd.startsWith("/download version ",true)->{
                         val rawTarget=cmd.substringAfter("/download version ").trim()
                         val fromIndex=rawTarget.lastIndexOf(" from ")
-                        val version=(if(fromIndex>=0) rawTarget.substring(0,fromIndex) else rawTarget).trim().removeSurrounding("\\\"").removeSurrounding("'")
-                        val targetRepo=if(fromIndex>=0) rawTarget.substring(fromIndex+6).trim().removeSurrounding("\\\"").removeSurrounding("'") else ""
+                        val version=(if(fromIndex>=0) rawTarget.substring(0,fromIndex) else rawTarget).trim().removeSurrounding("\"").removeSurrounding("'")
+                        val targetRepo=if(fromIndex>=0) rawTarget.substring(fromIndex+6).trim().removeSurrounding("\"").removeSurrounding("'") else ""
                         val fullName=if(targetRepo.isBlank()) OWNER+"/"+REPOSITORY else projects.firstOrNull{it.name.equals(targetRepo,true)||it.fullName.equals(targetRepo,true)}?.fullName
                         if(fullName==null) log(cmd,"Project not found. Add it first with /add app.")
                         else if(version.isBlank()) log(cmd,"Usage: /download version \\"latest\\" [from \\"Repository-Name\\"]")
@@ -158,7 +158,7 @@ class MainActivity:ComponentActivity() {
                                         else {
                                             val id=enqueueApkDownload(this@MainActivity,apk)
                                             prefs.edit().putString("last_download_name",apk.name).putLong("last_download_id",id).apply()
-                                            "Download queued: "+apk.name+"\\nCheck Android notifications for progress. The APK will be saved in FED-MINAL's Downloads folder."
+                                            "Download queued: "+apk.name+"\nCheck Android notifications for progress. The APK will be saved in FED-MINAL's Downloads folder."
                                         }
                                     }
                                 }
