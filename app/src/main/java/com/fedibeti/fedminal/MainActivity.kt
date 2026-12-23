@@ -117,7 +117,7 @@ class MainActivity:ComponentActivity() {
                     cmd.equals("/copy catalogue",true)->{
                         if(projects.isEmpty()) log(cmd,"Catalogue is empty; nothing to copy.")
                         else {
-                            val export=sortedProjects.joinToString("\\n"){it.fullName+" | "+it.url}
+                            val export=sortedProjects.joinToString("\n"){it.fullName+" | "+it.url}
                             val clipboard=getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             clipboard.setPrimaryClip(ClipData.newPlainText("FED-MINAL catalogue",export))
                             log(cmd,"Copied "+projects.size+" project entries to the clipboard.")
