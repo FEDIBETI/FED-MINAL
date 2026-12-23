@@ -294,8 +294,8 @@ private fun lookupRepository(repo:String):ApiResult<Project> = try {
     else ApiResult.Success(Project(n,j.optString("full_name"),j.optString("description"),j.optString("html_url"),j.optJSONObject("owner")?.optString("avatar_url","")?:"",j.optInt("stargazers_count")))
 } catch(e:Exception) { ApiResult.Error(e.message?:"Network unavailable.") }
 
-private fun fetchReleases():ApiResult<List<Release>> = try {
-    val raw=apiGet("/repos/"+OWNER+"/"+REPOSITORY+"/releases")
+private fun fetchReleases(fullName:String=OWNER+"/"+REPOSITORY):ApiResult<List<Release>> = try {
+    val raw=apiGet("/repos/"+fullName+"/releases")
     if(raw==null) ApiResult.Missing else {
         val array=JSONArray(raw)
         val result=(0 until array.length()).mapNotNull{i->
