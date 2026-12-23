@@ -253,11 +253,16 @@ class MainActivity:ComponentActivity() {
                                     else {
                                         val apk=release.assets.firstOrNull{it.name.endsWith(".apk",true)}
                                         if(apk==null) "Release "+release.tag+" has no APK asset."
+                                        else if(!isSafeGitHubAssetUrl(apk.url)) "Download blocked: GitHub returned an unexpected or insecure APK URL."
                                         else {
-                                            val id=enqueueApkDownload(this@MainActivity,apk)
                                             val records=readDownloads(prefs.getString("downloads","[]")!!)
-                                            prefs.edit().putString("downloads",writeDownloads((records+DownloadRecord(apk.name,id)).takeLast(50))).apply()
-                                            "Download queued: "+apk.name+"\nCheck Android notifications for progress. The APK will be saved in FED-MINAL's Downloads folder."
+                                            val existing=records.firstOrNull{it.name.equals(apk.name,true)&&isDownloadActive(this@MainActivity,it.id)}
+                                            if(existing!=null) "A download for "+apk.name+" is already active. Check /downloads."
+                                            else {
+                                                val id=enqueueApkDownload(this@MainActivity,apk)
+                                                prefs.edit().putString("downloads",writeDownloads((records+DownloadRecord(apk.name,id)).takeLast(50))).apply()
+                                                "Download queued: "+apk.name+"\nCheck Android notifications for progress. The APK will be saved in FED-MINAL's Downloads folder."
+                                            }
                                         }
                                     }
                                 }
@@ -371,6 +376,23 @@ class MainActivity:ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+}
+
+private fun isSafeGitHubAssetUrl(raw:String):Boolean = try {
+    val uri=Uri.parse(raw)
+    uri.scheme.equals("https",true) && uri.host.equals("github.com",true)
+} catch(_:Exception){false}
+
+private fun isDownloadActive(context:Context,id:Long):Boolean {
+    val manager=context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+    val cursor=manager.query(DownloadManager.Query().setFilterById(id)) ?: return false
+    return cursor.use { c ->
+        if(!c.moveToFirst()) false
+        else {
+            val status=c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+            status==DownloadManager.STATUS_PENDING || status==DownloadManager.STATUS_RUNNING || status==DownloadManager.STATUS_PAUSED
         }
     }
 }
