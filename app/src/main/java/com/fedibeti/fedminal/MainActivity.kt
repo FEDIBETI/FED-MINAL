@@ -110,6 +110,28 @@ class MainActivity:ComponentActivity() {
                             }
                         }
                     }
+                    cmd.startsWith("/project refresh ",true)->{
+                        val repo=cmd.substringAfter("/project refresh ").trim().removeSurrounding("\\\"").removeSurrounding("'")
+                        val index=projects.indexOfFirst{it.name.equals(repo,true)||it.fullName.equals(repo,true)}
+                        if(index<0) log(cmd,"Project not found in catalogue. Add it first with /add app.")
+                        else {
+                            busy=true; append("> "+cmd); append("Refreshing "+projects[index].fullName+" from GitHub ...")
+                            scope.launch {
+                                when(val result=withContext(Dispatchers.IO){lookupRepository(projects[index].name)}) {
+                                    is ApiResult.Success -> {
+                                        val updated=projects.toMutableList()
+                                        updated[index]=result.value
+                                        save(updated)
+                                        if(selectedProject?.fullName.equals(result.value.fullName,true)) selectedProject=result.value
+                                        append("Project details refreshed: "+result.value.fullName)
+                                    }
+                                    ApiResult.Missing -> append("Repository not found on GitHub.")
+                                    is ApiResult.Error -> append("Refresh failed: "+result.message)
+                                }
+                                busy=false
+                            }
+                        }
+                    }
                     cmd.startsWith("/remove app ",true)->{
                         val name=cmd.substringAfter("/remove app ").trim().removeSurrounding("\"").removeSurrounding("'")
                         val next=projects.filterNot{it.name.equals(name,true)||it.fullName.equals(name,true)}
