@@ -225,7 +225,7 @@ private fun enqueueApkDownload(context:Context,asset:ReleaseAsset):Long {
     return (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
 }
 
-private fun apiGet(path:String):JSONObject? {
+private fun apiGet(path:String):String? {
     var c:HttpURLConnection?=null
     return try {
         c=(URL("https://api.github.com"+path).openConnection() as HttpURLConnection).apply {
@@ -237,20 +237,22 @@ private fun apiGet(path:String):JSONObject? {
         if(c.responseCode==404) null
         else if(c.responseCode==403||c.responseCode==429) throw IllegalStateException("GitHub rate limit reached. Try again later.")
         else if(c.responseCode !in 200..299) throw IllegalStateException("GitHub returned HTTP "+c.responseCode+".")
-        else JSONObject(c.inputStream.bufferedReader().use{it.readText()})
+        else c.inputStream.bufferedReader().use{it.readText()}
     } finally { c?.disconnect() }
 }
 private fun lookupRepository(repo:String):ApiResult<Project> = try {
-    val j=apiGet("/repos/"+OWNER+"/"+java.net.URLEncoder.encode(repo,"UTF-8"))
+    val raw=apiGet("/repos/"+OWNER+"/"+java.net.URLEncoder.encode(repo,"UTF-8"))
         ?: return ApiResult.Missing
+    val j=JSONObject(raw)
     val n=j.optString("name",repo)
     if(n.lowercase() in excluded) ApiResult.Error("This repository is excluded.")
     else ApiResult.Success(Project(n,j.optString("full_name"),j.optString("description"),j.optString("html_url"),j.optJSONObject("owner")?.optString("avatar_url","")?:"",j.optInt("stargazers_count")))
 } catch(e:Exception) { ApiResult.Error(e.message?:"Network unavailable.") }
 
 private fun fetchReleases():ApiResult<List<Release>> = try {
-    val array=apiGet("/repos/"+OWNER+"/"+REPOSITORY+"/releases")
-    if(array==null) ApiResult.Missing else {
+    val raw=apiGet("/repos/"+OWNER+"/"+REPOSITORY+"/releases")
+    if(raw==null) ApiResult.Missing else {
+        val array=JSONArray(raw)
         val result=(0 until array.length()).mapNotNull{i->
             val j=array.optJSONObject(i)?:return@mapNotNull null
             val assets=j.optJSONArray("assets")?:JSONArray()
