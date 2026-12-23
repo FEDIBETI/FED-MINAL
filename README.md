@@ -30,6 +30,8 @@ FED-MINAL lets you add selected repositories from the `FEDIBETI` GitHub account 
 /versions "Repository-Name"
 /changelog
 /changelog "Repository-Name"
+/release assets "latest" [from "Repository-Name"]
+/open release "latest" [from "Repository-Name"]
 /download version "latest"
 /download version "1.0.0" from "Repository-Name"
 /downloads
