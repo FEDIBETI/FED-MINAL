@@ -22,18 +22,26 @@ pub fn parse_command(input: &str) -> ParseResult {
         }
         if ch == '\\' && quote.is_some() {
             escaping = true;
+            token_started = true;
             continue;
         }
         match quote {
             Some(q) if ch == q => quote = None,
             Some(_) => current.push(ch),
-            None if ch == '"' || ch == '\'' => quote = Some(ch),
+            None if ch == '"' || ch == '\'' => {
+                quote = Some(ch);
+                token_started = true;
+            }
             None if ch.is_whitespace() => {
-                if !current.is_empty() {
+                if token_started {
                     tokens.push(std::mem::take(&mut current));
+                    token_started = false;
                 }
             }
-            None => current.push(ch),
+            None => {
+                current.push(ch);
+                token_started = true;
+            }
         }
     }
 
