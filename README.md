@@ -20,7 +20,7 @@ FED-MINAL lets you add selected repositories from the `FEDIBETI` GitHub account 
 - Open a selected GitHub release page directly from the terminal without downloading it.
 - `/copy release` copies a selected release's GitHub page URL to the device clipboard without downloading it.
 - User-selected APK download folder through Android's system folder picker; the choice is saved across app restarts and can be changed with `/download folder`.
-- APK downloads are written directly into the selected folder using Android's Storage Access Framework, with HTTPS/GitHub URL validation, redirect-host checks, expected-size verification, optional GitHub SHA-256 digest verification, and duplicate-active-download prevention. Existing filenames are preserved by creating a numbered copy instead of overwriting an earlier APK.
+- APK downloads are written directly into the selected folder using Android's Storage Access Framework, with HTTPS/GitHub URL validation, redirect-host checks, expected-size verification, optional GitHub SHA-256 digest verification, Android APK archive/manifest validation, and duplicate-active-download prevention. Existing filenames are preserved by creating a numbered copy instead of overwriting an earlier APK.
 - Track and inspect multiple downloads, including their saved status.
 - Clear completed or failed download records with explicit confirmation; this only removes tracking entries and never deletes APK files.
 - Persistent command history with a clear-history command.
