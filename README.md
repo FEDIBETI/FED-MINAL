@@ -2,108 +2,102 @@
 
 **A terminal-driven Android project manager for GitHub repositories and releases.**
 
-FED-MINAL lets you add selected repositories from the `FEDIBETI` GitHub account to a personal project catalogue, inspect their details and releases, and queue APK downloads from GitHub Releases.
+FED-MINAL lets you explicitly add repositories from the `FEDIBETI` GitHub profile to a personal project catalogue, inspect their details and releases, and download APK assets from GitHub Releases.
 
-## Current functionality
+<text>Latest release: [FED-MINAL v0.1.0](https://github.com/FEDIBETI/FED-MINAL/releases/tag/v0.1.0) · [Download APK](https://github.com/FEDIBETI/FED-MINAL/releases/download/v0.1.0/FED-MINAL-v0.1.0.apk)</text>
 
-- Dark Eclipse-inspired Android interface with electric-blue accents.
-- Persistent project catalogue stored on the device.
-- Search the saved catalogue by repository name, full name, or description.
-- Sort the catalogue by name, star count, or recently added order; the selected sort preference is saved.
-- Explicit repository adding through the terminal using the GitHub REST API.
-- Project cards with repository icon, description, and star count.
-- Project details page with a link to the GitHub repository.
-- Open an added project's GitHub repository directly with `/open repo`.
-- Open an added project's complete GitHub Releases page with `/open releases` without starting a download.
-- Release and changelog lookup for FED-MINAL or an added project.
-- Release asset listing with file sizes and download counts.
-- Open a selected GitHub release page directly from the terminal without downloading it.
-- `/copy release` copies a selected release's GitHub page URL to the device clipboard without downloading it.
-- User-selected APK download folder through Android's system folder picker; the choice is saved across app restarts and can be changed with `/download folder`.
-- APK downloads are written directly into the selected folder using Android's Storage Access Framework, with HTTPS/GitHub URL validation, redirect-host checks, expected-size verification, optional GitHub SHA-256 digest verification, complete APK archive traversal with Android manifest verification, and duplicate-active-download prevention. Existing filenames are preserved by creating a numbered copy instead of overwriting an earlier APK.
-- Track and inspect multiple downloads, including their saved status.
-- Clear completed or failed download records with explicit confirmation; this only removes tracking entries and never deletes APK files.
-- Persistent command history with a clear-history command.
-- `/copy catalogue` copies saved project names and GitHub URLs to the device clipboard.
-- Versioned JSON catalogue backups via `/backup catalogue`, copied to the clipboard.
-- Validated catalogue restoration via `/restore catalogue`, with explicit confirmation and safe merging that preserves existing projects.
-- `/copy project "Repository-Name"` copies one saved project's GitHub URL after validating it.
-- `/copy history` copies the saved terminal command history to the device clipboard.
-- Local `/stats` summary for saved projects, combined stars, tracked downloads, command history, and catalogue sorting; it does not make a network request.
-- `/connection` checks access to the GitHub API and reports public account details without changing the catalogue.
-- Clear terminal output independently of saved command history.
-- Refresh saved repository metadata from GitHub.
-- Confirmation-based project removal with `/remove confirm` and `/remove cancel`; this only changes the local catalogue.
-- Native Rust command parsing through JNI, including quoted-argument tokenization and invalid/unclosed-quote checks before Kotlin executes a command.
-- `/engine` reports whether the native Rust parser or Kotlin compatibility mode is active.
-- View saved project details locally with `/project info` without a network request.
-- Excludes VOIDEX and The-ZULFIQAR-Add-On from the catalogue.
+> **Compatibility notice:** FED-MINAL v0.1.0 supports repositories owned by the GitHub account **`FEDIBETI` only**. Repositories owned by other users or organizations are not supported in this version.
 
-## Terminal commands
+## Features
+
+- Dark Eclipse-inspired Android interface with electric-blue accents and official FED-MINAL branding.
+- Persistent project catalogue. Projects appear only after you explicitly add them.
+- Add repositories from the configured `FEDIBETI` profile through the terminal.
+- Browse project icons, descriptions, star counts, and repository details.
+- Search the local catalogue by repository name, full name, or description.
+- Sort projects by name, star count, or recently added order.
+- Inspect release versions, changelogs, release assets, file sizes, and download counts.
+- Open repository and release pages in GitHub.
+- Copy project and release URLs to the device clipboard.
+- Choose and change the APK download folder using Android's system folder picker.
+- Track downloads and inspect their status.
+- Validate download URLs and redirects, check expected file sizes, verify GitHub SHA-256 digests when available, and validate the downloaded APK archive and Android manifest.
+- Avoid overwriting existing files by creating a numbered filename when necessary.
+- Back up the catalogue as versioned JSON and restore it through validation and confirmation.
+- Persistent terminal command history.
+- Native Rust command parsing through JNI, with Kotlin handling Android operations and command execution.
+
+## GitHub account compatibility
+
+This version is intentionally limited to **one GitHub profile: `FEDIBETI`**.
+
+- Only repositories owned by `FEDIBETI` can be added.
+- Repositories owned by other GitHub users are not supported.
+- Repositories owned by external organizations are not supported.
+- Repository lookup, project metadata, release information, and APK downloads are restricted to the configured `FEDIBETI` account.
+- FED-MINAL does not automatically add every repository. You choose which supported repositories enter your catalogue.
+
+FED-MINAL v0.1.0 is a personal project manager for the `FEDIBETI` GitHub profile, **not a universal GitHub repository manager**.
+
+## Example commands
+
+Run commands in the app's terminal:
 
 ```text
 /help
-/add app "Repository-Name"
+/add app "Draxzix-Player"
 /list apps
-/search apps "query"
-/sort apps name|stars|recent
-/open repo "Repository-Name"
-/open releases "Repository-Name"
-/project open "Repository-Name"
-/project info "Repository-Name"
-/project check "Repository-Name"
-/project refresh "Repository-Name"
-/remove app "Repository-Name"
-/versions
-/versions "Repository-Name"
-/changelog
-/changelog "Repository-Name"
-/release assets "latest" [from "Repository-Name"]
-/open release "latest" [from "Repository-Name"]
-/copy release "latest" [from "Repository-Name"]
+/search apps "player"
+/sort apps name
+/project info "Draxzix-Player"
+/versions "Draxzix-Player"
+/changelog "Draxzix-Player"
+/release assets "latest" from "Draxzix-Player"
+/open releases "Draxzix-Player"
 /download folder
-/download version "latest"
-/download version "1.0.0" from "Repository-Name"
+/download version "latest" from "Draxzix-Player"
 /downloads
-/downloads clear completed
-/downloads clear failed
-/downloads clear confirm
-/downloads clear cancel
-/history
-/clear history
-/copy project "Repository-Name"
-/copy history
-/copy catalogue
-/backup catalogue
-/restore catalogue
-/restore confirm
-/restore cancel
-/stats
-/clear terminal
-/connection
 /engine
-/info
 ```
 
-Projects must be added before using project-specific commands. Opening a project details page does not download anything. Downloads are started only through terminal commands. Android may require user confirmation before installing a downloaded APK.
+Projects must be added before using project-specific commands. Opening a project or release page does not start a download. APK downloads are initiated through terminal commands.
 
-## Technology
+See [CHANGELOG.md](CHANGELOG.md) for release history.
 
-- Kotlin and Jetpack Compose — Android application and interface.
-- Gradle Kotlin DSL — Android build configuration.
-- GitHub REST API — repository and release metadata.
-- Android Storage Access Framework — user-selected APK download destinations.
-- Rust terminal core — native command tokenization and syntax validation, compiled for Android ARM64, ARM32, and x86-64 and called through JNI.
-- Kotlin — command dispatch, Android UI and platform services, GitHub API access, and downloads.
+## Download and installation
 
-## Build
+1. Open the [v0.1.0 release page](https://github.com/FEDIBETI/FED-MINAL/releases/tag/v0.1.0).
+2. Download `FED-MINAL-v0.1.0.apk`.
+3. Open the APK on your Android device and follow Android's installation prompts.
+4. On first launch, choose the folder where FED-MINAL should save downloaded APK files.
 
-GitHub Actions builds the Rust native library for Android ARM64, ARM32, and x86-64, packages it into the debug APK, and uploads the APK artifact. A separate Rust workflow runs the terminal-core unit tests. Android APK builds run on pushes, pull requests, and manual workflow runs.
+This is an early **debug/testing build**, not a production-signed release. Android may ask you to confirm installation. Downloading an APK does not silently install it.
 
-## Project scope
+## Build and technology
 
-FED-MINAL is an Android project. The catalogue only contains repositories the user explicitly adds. It does not automatically add every repository in the account.
+- **Kotlin + Jetpack Compose:** Android interface, command execution, and platform integration.
+- **Rust:** native terminal command parsing and syntax validation through JNI.
+- **Gradle Kotlin DSL:** Android build configuration.
+- **GitHub REST API:** repository and release metadata.
+- **Android Storage Access Framework:** user-selected download destination.
+- **GitHub Actions:** automated Rust checks and Android debug APK builds.
 
-## License
+The Android workflow builds the Rust native library for ARM64, ARM32, and x86-64, packages the libraries into the debug APK, and uploads the APK as a workflow artifact.
 
-FED-MINAL is licensed under the MIT License. See [LICENSE](LICENSE).
+## Scope and limitations
+
+- Android only.
+- GitHub account support is restricted to `FEDIBETI` in v0.1.0.
+- Downloads require a published GitHub Release containing an APK asset.
+- Android installation confirmation remains under Android's control.
+- The catalogue is local to the device; catalogue backup and restore are provided for transferring its saved project entries.
+
+## Credits
+
+- **Created by:** FEDIBETI
+- **Repository:** [FEDIBETI/FED-MINAL](https://github.com/FEDIBETI/FED-MINAL)
+- **License:** [MIT](LICENSE)
+
+---
+
+*FED-MINAL — Your projects. Your GitHub. Your terminal.*
