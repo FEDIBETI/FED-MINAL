@@ -272,16 +272,17 @@ class MainActivity:ComponentActivity() {
                             else -> {
                                 busy=true; append("> "+cmd); append("Searching GitHub for "+OWNER+"/"+repo+" ...")
                                 scope.launch {
-                                    when(val result=withContext(Dispatchers.IO){lookupRepository(repo)}) {
-                                        is ApiResult.Success -> {
-                                            val p=result.value
-                                            if(projects.any{it.fullName.equals(p.fullName,true)}) append("Already in your catalogue.")
-                                            else {save(projects+p);append("Added "+p.fullName+" to your catalogue.")}
+                                    try {
+                                        when(val result=withContext(Dispatchers.IO){lookupRepository(repo)}) {
+                                            is ApiResult.Success -> {
+                                                val p=result.value
+                                                if(projects.any{it.fullName.equals(p.fullName,true)}) append("Already in your catalogue.")
+                                                else {save(projects+p);append("Added "+p.fullName+" to your catalogue.")}
+                                            }
+                                            ApiResult.Missing -> append("Repository not found under "+OWNER+".")
+                                            is ApiResult.Error -> append("GitHub lookup failed: "+result.message)
                                         }
-                                        ApiResult.Missing -> append("Repository not found under "+OWNER+".")
-                                        is ApiResult.Error -> append("GitHub lookup failed: "+result.message)
-                                    }
-                                    busy=false
+                                    } finally { busy=false }
                                 }
                             }
                         }
@@ -337,19 +338,20 @@ class MainActivity:ComponentActivity() {
                         else {
                             busy=true; append("> "+cmd); append("Checking "+project.fullName+" on GitHub ...")
                             scope.launch {
-                                when(val result=withContext(Dispatchers.IO){lookupRepository(project.name)}) {
-                                    is ApiResult.Success -> {
-                                        val latest=result.value
-                                        val changes=mutableListOf<String>()
-                                        if(latest.description!=project.description) changes.add("Description has changed.")
-                                        if(latest.stars!=project.stars) changes.add("Stars: "+project.stars+" -> "+latest.stars)
-                                        if(latest.url!=project.url) changes.add("Repository URL has changed.")
-                                        append(if(changes.isEmpty()) "No metadata changes detected for "+project.fullName+"." else "GitHub metadata changes for "+project.fullName+":\n"+changes.joinToString("\n")+"\nUse /project refresh to save the latest details.")
+                                try {
+                                    when(val result=withContext(Dispatchers.IO){lookupRepository(project.name)}) {
+                                        is ApiResult.Success -> {
+                                            val latest=result.value
+                                            val changes=mutableListOf<String>()
+                                            if(latest.description!=project.description) changes.add("Description has changed.")
+                                            if(latest.stars!=project.stars) changes.add("Stars: "+project.stars+" -> "+latest.stars)
+                                            if(latest.url!=project.url) changes.add("Repository URL has changed.")
+                                            append(if(changes.isEmpty()) "No metadata changes detected for "+project.fullName+"." else "GitHub metadata changes for "+project.fullName+":\n"+changes.joinToString("\n")+"\nUse /project refresh to save the latest details.")
+                                        }
+                                        ApiResult.Missing -> append("Repository was not found on GitHub.")
+                                        is ApiResult.Error -> append("Check failed: "+result.message)
                                     }
-                                    ApiResult.Missing -> append("Repository was not found on GitHub.")
-                                    is ApiResult.Error -> append("Check failed: "+result.message)
-                                }
-                                busy=false
+                                } finally { busy=false }
                             }
                         }
                     }
@@ -360,18 +362,23 @@ class MainActivity:ComponentActivity() {
                         else {
                             busy=true; append("> "+cmd); append("Refreshing "+projects[index].fullName+" from GitHub ...")
                             scope.launch {
-                                when(val result=withContext(Dispatchers.IO){lookupRepository(projects[index].name)}) {
-                                    is ApiResult.Success -> {
-                                        val updated=projects.toMutableList()
-                                        updated[index]=result.value
-                                        save(updated)
-                                        if(selectedProject?.fullName.equals(result.value.fullName,true)) selectedProject=result.value
-                                        append("Project details refreshed: "+result.value.fullName)
+                                try {
+                                    val projectName=projects[index].name
+                                    when(val result=withContext(Dispatchers.IO){lookupRepository(projectName)}) {
+                                        is ApiResult.Success -> {
+                                            val updated=projects.toMutableList()
+                                            val currentIndex=updated.indexOfFirst{it.fullName.equals(result.value.fullName,true)}
+                                            if(currentIndex>=0) {
+                                                updated[currentIndex]=result.value
+                                                save(updated)
+                                                if(selectedProject?.fullName.equals(result.value.fullName,true)) selectedProject=result.value
+                                                append("Project details refreshed: "+result.value.fullName)
+                                            } else append("Project is no longer in the catalogue; refresh was not applied.")
+                                        }
+                                        ApiResult.Missing -> append("Repository not found on GitHub.")
+                                        is ApiResult.Error -> append("Refresh failed: "+result.message)
                                     }
-                                    ApiResult.Missing -> append("Repository not found on GitHub.")
-                                    is ApiResult.Error -> append("Refresh failed: "+result.message)
-                                }
-                                busy=false
+                                } finally { busy=false }
                             }
                         }
                     }
@@ -481,21 +488,26 @@ class MainActivity:ComponentActivity() {
                         else {
                             busy=true; append("> "+cmd); append("Finding release link for "+fullName+" ...")
                             scope.launch {
-                                when(val result=withContext(Dispatchers.IO){fetchReleases(fullName)}) {
-                                    is ApiResult.Success -> {
-                                        val release=if(version.equals("latest",true)) result.value.firstOrNull() else result.value.firstOrNull{it.tag.equals(version,true)||it.tag.removePrefix("v").equals(version.removePrefix("v"),true)}
-                                        if(release==null) append("Release not found: "+version)
-                                        else {
-                                            val clipboard=getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                            clipboard.setPrimaryClip(ClipData.newPlainText(fullName+" "+release.tag,release.url))
-                                            append("Copied "+fullName+" release "+release.tag+" link to the clipboard.")
-                                            Toast.makeText(this@MainActivity,"Release link copied",Toast.LENGTH_SHORT).show()
+                                try {
+                                    when(val result=withContext(Dispatchers.IO){fetchReleases(fullName)}) {
+                                        is ApiResult.Success -> {
+                                            val release=if(version.equals("latest",true)) result.value.firstOrNull() else result.value.firstOrNull{it.tag.equals(version,true)||it.tag.removePrefix("v").equals(version.removePrefix("v"),true)}
+                                            if(release==null) append("Release not found: "+version)
+                                            else {
+                                                val releaseUri=Uri.parse(release.url)
+                                                if(!releaseUri.scheme.equals("https",true)||!releaseUri.host.equals("github.com",true)) append("Blocked: GitHub returned an unexpected or insecure release URL.")
+                                                else {
+                                                    val clipboard=getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                    clipboard.setPrimaryClip(ClipData.newPlainText(fullName+" "+release.tag,release.url))
+                                                    append("Copied "+fullName+" release "+release.tag+" link to the clipboard.")
+                                                    Toast.makeText(this@MainActivity,"Release link copied",Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
                                         }
+                                        ApiResult.Missing -> append("No published releases found for "+fullName+".")
+                                        is ApiResult.Error -> append("GitHub error: "+result.message)
                                     }
-                                    ApiResult.Missing -> append("No published releases found for "+fullName+".")
-                                    is ApiResult.Error -> append("GitHub error: "+result.message)
-                                }
-                                busy=false
+                                } finally { busy=false }
                             }
                         }
                     }
@@ -665,13 +677,18 @@ class MainActivity:ComponentActivity() {
                             Button(onClick={
                                 loadingProjectReleases=true
                                 scope.launch {
-                                    val result=withContext(Dispatchers.IO){fetchReleases(project.fullName)}
-                                    projectReleaseText=when(result) {
-                                        is ApiResult.Success -> result.value.firstOrNull()?.let{it.tag+" — "+it.title+"\n"+it.date+"\n"+it.notes.ifBlank{"No release notes provided."}} ?: "No published releases for this project."
-                                        ApiResult.Missing -> "No published releases for this project."
-                                        is ApiResult.Error -> "Could not load releases: "+result.message
-                                    }
-                                    loadingProjectReleases=false
+                                    try {
+                                        val result=withContext(Dispatchers.IO){fetchReleases(project.fullName)}
+                                        projectReleaseText=when(result) {
+                                            is ApiResult.Success -> result.value.firstOrNull()?.let{it.tag+" — "+it.title+"\n"+it.date+"\n"+it.notes.ifBlank{"No release notes provided."}} ?: "No published releases for this project."
+                                            ApiResult.Missing -> "No published releases for this project."
+                                            is ApiResult.Error -> "Could not load releases: "+result.message
+                                        }
+                                    } catch(e:kotlinx.coroutines.CancellationException) {
+                                        throw e
+                                    } catch(e:Exception) {
+                                        projectReleaseText="Could not load releases: "+(e.message?: "Network unavailable.")
+                                    } finally { loadingProjectReleases=false }
                                 }
                             },enabled=!loadingProjectReleases,modifier=Modifier.fillMaxWidth()) {
                                 Text(if(loadingProjectReleases) "LOADING..." else "LOAD LATEST RELEASE")
