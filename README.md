@@ -81,6 +81,7 @@ FED-MINAL lets you add selected repositories from the `FEDIBETI` GitHub account 
 /stats
 /clear terminal
 /connection
+/engine
 /info
 ```
 
