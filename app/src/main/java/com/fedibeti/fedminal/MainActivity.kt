@@ -119,9 +119,16 @@ class MainActivity:ComponentActivity() {
                 busy=true
                 append("> "+cmd)
                 scope.launch {
-                    val message=withContext(Dispatchers.IO) { try { action() } catch(e:Exception) { "Request failed: "+(e.message?: "Network unavailable.") } }
-                    append(message)
-                    busy=false
+                    try {
+                        val message=withContext(Dispatchers.IO) {
+                            try { action() }
+                            catch(e:kotlinx.coroutines.CancellationException) { throw e }
+                            catch(e:Exception) { "Request failed: "+(e.message?: "Network unavailable.") }
+                        }
+                        append(message)
+                    } finally {
+                        busy=false
+                    }
                 }
             }
             fun runCommand(raw:String) {
