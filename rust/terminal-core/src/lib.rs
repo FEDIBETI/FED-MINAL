@@ -187,7 +187,7 @@ mod tests {
 
     #[test]
     fn treats_tabs_and_repeated_whitespace_as_separators() {
-        let parsed = parse_command("/project\\tinfo    \"Draxzix-Player\"");
+        let parsed = parse_command("/project\tinfo    \"Draxzix-Player\"");
         assert!(parsed.valid);
         assert_eq!(parsed.tokens, vec!["/project", "info", "Draxzix-Player"]);
     }
