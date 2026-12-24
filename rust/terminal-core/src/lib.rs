@@ -12,6 +12,7 @@ pub fn parse_command(input: &str) -> ParseResult {
     let mut current = String::new();
     let mut quote: Option<char> = None;
     let mut escaping = false;
+    let mut token_started = false;
 
     for ch in input.trim().chars() {
         if escaping {
@@ -46,7 +47,7 @@ pub fn parse_command(input: &str) -> ParseResult {
             error: Some("Unclosed quote in command.".to_string()),
         };
     }
-    if !current.is_empty() {
+    if token_started {
         tokens.push(current);
     }
     if tokens.is_empty() {
@@ -110,6 +111,21 @@ mod tests {
     #[test]
     fn rejects_empty_commands() {
         assert!(!parse_command("   ").valid);
+    }
+
+
+    #[test]
+    fn preserves_empty_quoted_arguments() {
+        let parsed = parse_command(r#"/project info """#);
+        assert!(parsed.valid);
+        assert_eq!(parsed.tokens, vec!["/project", "info", ""]);
+    }
+
+    #[test]
+    fn joins_adjacent_quoted_and_unquoted_text() {
+        let parsed = parse_command(r#"/copy project "Draxzix"-Player"#);
+        assert!(parsed.valid);
+        assert_eq!(parsed.tokens, vec!["/copy", "project", "Draxzix-Player"]);
     }
 
     #[test]
