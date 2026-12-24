@@ -142,4 +142,49 @@ mod tests {
         assert!(parsed.valid);
         assert_eq!(parsed.tokens[2], "A \"quoted\" name");
     }
+    #[test]
+    fn accepts_existing_fedminal_command_shapes() {
+        let cases: Vec<(&str, Vec<&str>)> = vec![
+            ("/help", vec!["/help"]),
+            ("/list apps", vec!["/list", "apps"]),
+            ("/search apps \"Draxzix Player\"", vec!["/search", "apps", "Draxzix Player"]),
+            ("/sort apps stars", vec!["/sort", "apps", "stars"]),
+            ("/add app \"Draxzix-Player\"", vec!["/add", "app", "Draxzix-Player"]),
+            ("/open repo \"Draxzix-Player\"", vec!["/open", "repo", "Draxzix-Player"]),
+            ("/project refresh \"Draxzix-Player\"", vec!["/project", "refresh", "Draxzix-Player"]),
+            ("/remove app \"Draxzix-Player\"", vec!["/remove", "app", "Draxzix-Player"]),
+            ("/versions \"Draxzix-Player\"", vec!["/versions", "Draxzix-Player"]),
+            ("/changelog \"Draxzix-Player\"", vec!["/changelog", "Draxzix-Player"]),
+            ("/release assets \"latest\" from \"Draxzix-Player\"", vec!["/release", "assets", "latest", "from", "Draxzix-Player"]),
+            ("/open release \"latest\" from \"Draxzix-Player\"", vec!["/open", "release", "latest", "from", "Draxzix-Player"]),
+            ("/copy release \"latest\" from \"Draxzix-Player\"", vec!["/copy", "release", "latest", "from", "Draxzix-Player"]),
+            ("/download version \"latest\" from \"Draxzix-Player\"", vec!["/download", "version", "latest", "from", "Draxzix-Player"]),
+            ("/downloads clear completed", vec!["/downloads", "clear", "completed"]),
+            ("/restore confirm", vec!["/restore", "confirm"]),
+            ("/copy project \"Draxzix-Player\"", vec!["/copy", "project", "Draxzix-Player"]),
+        ];
+
+        for (input, expected) in cases {
+            let parsed = parse_command(input);
+            assert!(parsed.valid, "command should parse: {input}");
+            assert_eq!(parsed.tokens, expected, "unexpected tokens for: {input}");
+        }
+    }
+
+    #[test]
+    fn rejects_unclosed_quotes_without_executing_partial_command() {
+        let parsed = parse_command("/download version \"latest\" from \"Draxzix-Player");
+        assert!(!parsed.valid);
+        assert_eq!(parsed.error.as_deref(), Some("Unclosed quote in command."));
+    }
+
+    #[test]
+    fn json_result_contains_tokens_and_validity() {
+        let value: serde_json::Value =
+            serde_json::from_str(&parse_command_json("/engine")).expect("valid JSON");
+        assert_eq!(value["valid"], true);
+        assert_eq!(value["tokens"][0], "/engine");
+        assert!(value["error"].is_null());
+    }
+
 }
