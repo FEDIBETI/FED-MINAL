@@ -1,0 +1,28 @@
+# Changelog
+
+All notable FED-MINAL changes are documented here.
+
+## [0.1.0] - 2026-12-24
+
+**Initial public testing release.**
+
+### Added
+- Android app with an Eclipse-inspired dark interface, electric-blue accents, and custom FED-MINAL branding.
+- Terminal-driven project management and a persistent graphical project catalogue.
+- Explicit repository adding from the configured `FEDIBETI` GitHub profile.
+- Repository details, local catalogue search, sorting, refresh, and confirmation-based removal.
+- GitHub release version, changelog, and asset inspection.
+- Repository and release page opening, plus clipboard copy commands.
+- APK downloads from GitHub Releases to a user-selected folder.
+- Download tracking, duplicate filename protection, redirect validation, file-size checks, optional SHA-256 verification, and APK archive/manifest validation.
+- Persistent command history and local catalogue statistics.
+- Catalogue backup and validated restore with confirmation.
+- Native Rust terminal command parsing integrated into Android through JNI.
+- Automated Rust checks and Android debug APK builds with GitHub Actions.
+
+### Compatibility
+- Repository support is restricted to repositories owned by the GitHub account `FEDIBETI`.
+- Repositories owned by other GitHub users or external organizations are not supported in this release.
+- The release is a debug/testing build.
+
+[0.1.0]: https://github.com/FEDIBETI/FED-MINAL/releases/tag/v0.1.0
