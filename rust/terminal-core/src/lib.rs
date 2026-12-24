@@ -201,7 +201,7 @@ mod tests {
 
     #[test]
     fn parses_escaped_backslashes_inside_quotes() {
-        let parsed = parse_command(r#"/copy project "C:\\\\Games\\\\Player""#);
+        let parsed = parse_command(r#"/copy project "C:\\Games\\Player""#);
         assert!(parsed.valid);
         assert_eq!(parsed.tokens, vec!["/copy", "project", "C:\\Games\\Player"]);
     }
