@@ -43,6 +43,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.DigestInputStream
+import java.security.MessageDigest
 
 private val bg = Color(0xFF080D16)
 private val panel = Color(0xFF101A2A)
@@ -54,7 +56,7 @@ private val excluded = setOf("voidex", "the-zulfiqar-add-on")
 
 private data class Project(val name:String,val fullName:String,val description:String,val url:String,val icon:String,val stars:Int)
 private data class Release(val tag:String,val title:String,val date:String,val notes:String,val url:String,val assets:List<ReleaseAsset>)
-private data class ReleaseAsset(val name:String,val url:String,val size:Long,val downloads:Int)
+private data class ReleaseAsset(val name:String,val url:String,val size:Long,val downloads:Int,val digest:String="")
 private data class DownloadRecord(val name:String,val id:Long,val status:String="Queued")
 
 private object RustTerminal {
@@ -710,11 +712,19 @@ private fun downloadApkToTree(context:Context,treeUri:Uri,asset:ReleaseAsset):St
         val finalHost=finalUrl.host.lowercase()
         val trustedHost=finalHost=="github.com" || finalHost=="githubusercontent.com" || finalHost.endsWith(".githubusercontent.com")
         if(!finalUrl.protocol.equals("https",true) || !trustedHost) throw IllegalStateException("Download redirected to an untrusted address; the file was blocked.")
+        val sha256=MessageDigest.getInstance("SHA-256")
         val copied=resolver.openOutputStream(destination,"w")?.use { output ->
-            connection.inputStream.use { input -> input.copyTo(output) }
+            connection.inputStream.use { input ->
+                DigestInputStream(input,sha256).use { verifiedInput -> verifiedInput.copyTo(output) }
+            }
         } ?: throw IllegalStateException("Android could not open the selected folder for writing.")
         if(copied<=0L) throw IllegalStateException("The downloaded file was empty.")
         if(asset.size>0L && copied!=asset.size) throw IllegalStateException("Download was incomplete: expected "+asset.size+" bytes but received "+copied+".")
+        if(asset.digest.startsWith("sha256:",true)) {
+            val actual=sha256.digest().joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+            val expected=asset.digest.substringAfter(":").trim().lowercase()
+            if(expected.length!=64 || actual!=expected) throw IllegalStateException("SHA-256 verification failed. The APK was not kept.")
+        }
         return destinationName
     } catch(e:Exception) {
         runCatching { DocumentsContract.deleteDocument(resolver,destination) }
@@ -760,7 +770,7 @@ private fun fetchReleases(fullName:String=OWNER+"/"+REPOSITORY):ApiResult<List<R
             val assets=j.optJSONArray("assets")?:JSONArray()
             val parsed=(0 until assets.length()).mapNotNull{k->
                 val a=assets.optJSONObject(k)?:return@mapNotNull null
-                ReleaseAsset(a.optString("name"),a.optString("browser_download_url"),a.optLong("size"),a.optInt("download_count"))
+                ReleaseAsset(a.optString("name"),a.optString("browser_download_url"),a.optLong("size"),a.optInt("download_count"),a.optString("digest",""))
             }
             Release(j.optString("tag_name"),j.optString("name",j.optString("tag_name")),j.optString("published_at").take(10),j.optString("body"),j.optString("html_url"),parsed)
         }
