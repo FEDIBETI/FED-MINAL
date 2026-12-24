@@ -88,10 +88,15 @@ class MainActivity:ComponentActivity() {
             fun log(cmd:String,msg:String) { append("> "+cmd); append(msg) }
             val folderPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
                 if(uri!=null) {
-                    runCatching { contentResolver.takePersistableUriPermission(uri,android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
-                    downloadFolderUri=uri.toString()
-                    prefs.edit().putString("download_folder_uri",uri.toString()).apply()
-                    append("Download folder saved.")
+                    val permissionSaved=runCatching {
+                        contentResolver.takePersistableUriPermission(uri,android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                        true
+                    }.getOrDefault(false)
+                    if(permissionSaved) {
+                        downloadFolderUri=uri.toString()
+                        prefs.edit().putString("download_folder_uri",uri.toString()).apply()
+                        append("Download folder saved. FED-MINAL can keep access after the app closes.")
+                    } else append("Could not retain access to that folder. Choose another folder and try again.")
                 } else append("Folder selection cancelled. Choose a folder before downloading.")
             }
             fun launchLookup(cmd:String, action:suspend ()->String) {
@@ -669,9 +674,15 @@ private fun downloadApkToTree(context:Context,treeUri:Uri,asset:ReleaseAsset):St
         }
         val code=connection.responseCode
         if(code !in 200..299) throw IllegalStateException("GitHub download returned HTTP "+code+".")
-        resolver.openOutputStream(destination,"w")?.use { output ->
+        val finalUrl=connection.url
+        val finalHost=finalUrl.host.lowercase()
+        val trustedHost=finalHost=="github.com" || finalHost=="githubusercontent.com" || finalHost.endsWith(".githubusercontent.com")
+        if(!finalUrl.protocol.equals("https",true) || !trustedHost) throw IllegalStateException("Download redirected to an untrusted address; the file was blocked.")
+        val copied=resolver.openOutputStream(destination,"w")?.use { output ->
             connection.inputStream.use { input -> input.copyTo(output) }
         } ?: throw IllegalStateException("Android could not open the selected folder for writing.")
+        if(copied<=0L) throw IllegalStateException("The downloaded file was empty.")
+        if(asset.size>0L && copied!=asset.size) throw IllegalStateException("Download was incomplete: expected "+asset.size+" bytes but received "+copied+".")
         return destinationName
     } catch(e:Exception) {
         runCatching { DocumentsContract.deleteDocument(resolver,destination) }
