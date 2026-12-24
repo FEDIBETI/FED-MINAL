@@ -13,6 +13,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -27,6 +28,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -605,8 +607,13 @@ class MainActivity:ComponentActivity() {
             }
             MaterialTheme(colorScheme=darkColorScheme(primary=blue,background=bg,surface=panel,onSurface=Color.White)) {
                 Column(Modifier.fillMaxSize().background(bg).padding(18.dp),verticalArrangement=Arrangement.spacedBy(13.dp)) {
-                    Text("FED-MINAL",color=Color.White,fontSize=28.sp,fontFamily=FontFamily.Monospace)
-                    Text("GITHUB PROJECT TERMINAL",color=blue,fontSize=11.sp,letterSpacing=2.sp)
+                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(11.dp)) {
+                        Image(painter=painterResource(R.drawable.ic_fedminal_logo),contentDescription="FED-MINAL logo",modifier=Modifier.size(48.dp))
+                        Column(verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                            Text("FED-MINAL",color=Color.White,fontSize=25.sp,fontFamily=FontFamily.Monospace)
+                            Text("GITHUB PROJECT TERMINAL",color=blue,fontSize=10.sp,letterSpacing=1.6.sp)
+                        }
+                    }
                     Row(verticalAlignment=Alignment.CenterVertically) {
                         Text("PROJECT CATALOGUE",color=muted,fontSize=11.sp)
                         Spacer(Modifier.weight(1f)); Text(projects.size.toString()+" ADDED",color=blue,fontSize=10.sp)
