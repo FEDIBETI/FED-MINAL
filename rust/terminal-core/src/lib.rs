@@ -179,6 +179,41 @@ mod tests {
     }
 
     #[test]
+    fn parses_unicode_arguments_without_corruption() {
+        let parsed = parse_command("/add app \"東京-Player 🚀\"");
+        assert!(parsed.valid);
+        assert_eq!(parsed.tokens, vec!["/add", "app", "東京-Player 🚀"]);
+    }
+
+    #[test]
+    fn treats_tabs_and_repeated_whitespace_as_separators() {
+        let parsed = parse_command("/project\\tinfo    \"Draxzix-Player\"");
+        assert!(parsed.valid);
+        assert_eq!(parsed.tokens, vec!["/project", "info", "Draxzix-Player"]);
+    }
+
+    #[test]
+    fn preserves_backslashes_outside_quotes() {
+        let parsed = parse_command("/copy project C:\\Games\\Player");
+        assert!(parsed.valid);
+        assert_eq!(parsed.tokens, vec!["/copy", "project", "C:\\Games\\Player"]);
+    }
+
+    #[test]
+    fn parses_escaped_backslashes_inside_quotes() {
+        let parsed = parse_command(r#"/copy project "C:\\\\Games\\\\Player""#);
+        assert!(parsed.valid);
+        assert_eq!(parsed.tokens, vec!["/copy", "project", "C:\\Games\\Player"]);
+    }
+
+    #[test]
+    fn rejects_trailing_unclosed_quote_after_valid_arguments() {
+        let parsed = parse_command(r#"/add app "Draxzix-Player" "unfinished"#);
+        assert!(!parsed.valid);
+        assert_eq!(parsed.error.as_deref(), Some("Unclosed quote in command."));
+    }
+
+    #[test]
     fn json_result_contains_tokens_and_validity() {
         let value: serde_json::Value =
             serde_json::from_str(&parse_command_json("/engine")).expect("valid JSON");
