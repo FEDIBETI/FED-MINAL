@@ -187,4 +187,39 @@ mod tests {
         assert!(value["error"].is_null());
     }
 
+    #[test]
+    fn accepts_remaining_documented_command_shapes() {
+        let cases: Vec<(&str, Vec<&str>)> = vec![
+            ("/open releases \"Draxzix-Player\"", vec!["/open", "releases", "Draxzix-Player"]),
+            ("/project open \"Draxzix-Player\"", vec!["/project", "open", "Draxzix-Player"]),
+            ("/project info \"Draxzix-Player\"", vec!["/project", "info", "Draxzix-Player"]),
+            ("/project check \"Draxzix-Player\"", vec!["/project", "check", "Draxzix-Player"]),
+            ("/project refresh \"Draxzix-Player\"", vec!["/project", "refresh", "Draxzix-Player"]),
+            ("/remove confirm", vec!["/remove", "confirm"]),
+            ("/remove cancel", vec!["/remove", "cancel"]),
+            ("/download folder", vec!["/download", "folder"]),
+            ("/downloads", vec!["/downloads"]),
+            ("/downloads clear failed", vec!["/downloads", "clear", "failed"]),
+            ("/downloads clear confirm", vec!["/downloads", "clear", "confirm"]),
+            ("/downloads clear cancel", vec!["/downloads", "clear", "cancel"]),
+            ("/clear history", vec!["/clear", "history"]),
+            ("/clear terminal", vec!["/clear", "terminal"]),
+            ("/copy history", vec!["/copy", "history"]),
+            ("/copy catalogue", vec!["/copy", "catalogue"]),
+            ("/backup catalogue", vec!["/backup", "catalogue"]),
+            ("/restore catalogue", vec!["/restore", "catalogue"]),
+            ("/restore cancel", vec!["/restore", "cancel"]),
+            ("/stats", vec!["/stats"]),
+            ("/connection", vec!["/connection"]),
+            ("/engine", vec!["/engine"]),
+            ("/info", vec!["/info"]),
+        ];
+
+        for (input, expected) in cases {
+            let parsed = parse_command(input);
+            assert!(parsed.valid, "command should parse: {input}");
+            assert_eq!(parsed.tokens, expected, "unexpected tokens for: {input}");
+        }
+    }
+
 }
