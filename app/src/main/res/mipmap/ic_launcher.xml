@@ -1,3 +1,12 @@
-<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
-    android:src="@drawable/ic_fedminal_logo"
-    android:gravity="center"/>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <path android:fillColor="#050910" android:pathData="M0,0h512v512h-512z"/>
+    <path android:fillColor="#050910" android:strokeColor="#168BFF" android:strokeWidth="14" android:pathData="M112,25h288a87,87 0,0 1,87 87v288a87,87 0,0 1,-87 87h-288a87,87 0,0 1,-87 -87v-288a87,87 0,0 1,87 -87z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M112,151 L169,94 H411 L366,139 H187 L157,169 H293 L249,213 H157 V385 H112 Z"/>
+    <path android:fillColor="#168BFF" android:pathData="M270,220 H306 L355,270 L411,216 V385 H369 V294 L355,308 L306,259 V385 H270 Z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M151,287 L180,316 L151,345 Q143,353 151,361 Q159,369 167,361 L210,324 Q218,316 210,308 L167,271 Q159,263 151,271 Q143,279 151,287 Z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M188,356h53a8,8 0,0 1,0 16h-53a8,8 0,0 1,0 -16z"/>
+</vector>
