@@ -82,6 +82,12 @@ class MainActivity:ComponentActivity() {
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
         val prefs=getSharedPreferences("fed_minal",MODE_PRIVATE)
+        val savedDownloads=readDownloads(prefs.getString("downloads","[]")!!)
+        val interruptedCount=savedDownloads.count{it.status=="Queued"||it.status=="Downloading"}
+        if(interruptedCount>0) {
+            val recovered=savedDownloads.map{if(it.status=="Queued"||it.status=="Downloading") it.copy(status="Failed") else it}
+            prefs.edit().putString("downloads",writeDownloads(recovered)).apply()
+        }
         setContent {
             var projects by remember { mutableStateOf(readProjects(prefs.getString("projects","[]")!!)) }
             var command by remember { mutableStateOf("") }
@@ -97,7 +103,7 @@ class MainActivity:ComponentActivity() {
             var selectedProject by remember { mutableStateOf<Project?>(null) }
             var projectReleaseText by remember { mutableStateOf("Release information has not been loaded yet.") }
             var loadingProjectReleases by remember { mutableStateOf(false) }
-            var lines by remember { mutableStateOf(listOf("FED-MINAL terminal ready.","Connected account: FEDIBETI",if(RustTerminal.available) "Rust terminal parser: loaded." else "Rust native parser unavailable; Kotlin compatibility mode active.","Type /help to see commands.")) }
+            var lines by remember { mutableStateOf(listOf("FED-MINAL terminal ready.","Connected account: FEDIBETI",if(RustTerminal.available) "Rust terminal parser: loaded." else "Rust native parser unavailable; Kotlin compatibility mode active.")+(if(interruptedCount>0) listOf(interruptedCount.toString()+" interrupted download record(s) marked Failed after restart. Check the selected folder for any incomplete file.") else emptyList())+listOf("Type /help to see commands.")) }
             val scope=rememberCoroutineScope()
             fun save(list:List<Project>) { projects=list; prefs.edit().putString("projects",writeProjects(list)).apply() }
             fun append(msg:String) { lines=(lines+msg).takeLast(120) }
