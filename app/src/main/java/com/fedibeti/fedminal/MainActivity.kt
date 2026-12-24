@@ -548,6 +548,9 @@ class MainActivity:ComponentActivity() {
                                                     val saved=downloadApkToTree(this@MainActivity,Uri.parse(downloadFolderUri!!),apk)
                                                     updateDownloadRecord(prefs,id,"Completed")
                                                     "Download completed: "+apk.name+"\nSaved to your selected folder: "+saved
+                                                } catch(e:kotlinx.coroutines.CancellationException) {
+                                                    updateDownloadRecord(prefs,id,"Failed")
+                                                    throw e
                                                 } catch(e:Exception) {
                                                     updateDownloadRecord(prefs,id,"Failed")
                                                     "Download failed: "+(e.message?: "Could not save the APK to the selected folder.")
@@ -811,7 +814,8 @@ private fun lookupRepository(repo:String):ApiResult<Project> = try {
     val n=j.optString("name",repo)
     if(n.lowercase() in excluded) ApiResult.Error("This repository is excluded.")
     else ApiResult.Success(Project(n,j.optString("full_name"),j.optString("description"),j.optString("html_url"),j.optJSONObject("owner")?.optString("avatar_url","")?:"",j.optInt("stargazers_count")))
-} catch(e:Exception) { ApiResult.Error(e.message?:"Network unavailable.") }
+} catch(e:kotlinx.coroutines.CancellationException) { throw e }
+  catch(e:Exception) { ApiResult.Error(e.message?:"Network unavailable.") }
 
 private fun fetchReleases(fullName:String=OWNER+"/"+REPOSITORY):ApiResult<List<Release>> = try {
     val raw=apiGet("/repos/"+fullName+"/releases")
@@ -828,7 +832,8 @@ private fun fetchReleases(fullName:String=OWNER+"/"+REPOSITORY):ApiResult<List<R
         }
         ApiResult.Success(result)
     }
-} catch(e:Exception) { ApiResult.Error(e.message?:"Network unavailable.") }
+} catch(e:kotlinx.coroutines.CancellationException) { throw e }
+  catch(e:Exception) { ApiResult.Error(e.message?:"Network unavailable.") }
 
 private data class CatalogueBackup(val projects:List<Project>,val skipped:Int)
 
