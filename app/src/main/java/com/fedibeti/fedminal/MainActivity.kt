@@ -613,8 +613,23 @@ private fun downloadApkToTree(context:Context,treeUri:Uri,asset:ReleaseAsset):St
     val treeId=DocumentsContract.getTreeDocumentId(treeUri)
     val parent=DocumentsContract.buildDocumentUriUsingTree(treeUri,treeId)
     val safeName=asset.name.replace(Regex("[\\\\/:*?\"<>|]"),"_")
-    val destination=DocumentsContract.createDocument(resolver,parent,"application/vnd.android.package-archive",safeName)
-        ?: throw IllegalStateException("Android could not create the APK in the selected folder.")
+    val existingNames=mutableSetOf<String>()
+    val children=DocumentsContract.buildChildDocumentsUriUsingTree(treeUri,treeId)
+    resolver.query(children,arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),null,null,null)?.use { cursor ->
+        val nameColumn=cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+        if(nameColumn>=0) while(cursor.moveToNext()) existingNames.add(cursor.getString(nameColumn))
+    }
+    val dot=safeName.lastIndexOf('.')
+    val base=if(dot>0) safeName.substring(0,dot) else safeName
+    val extension=if(dot>0) safeName.substring(dot) else ""
+    var destinationName=safeName
+    var suffix=1
+    while(destinationName in existingNames) {
+        destinationName=base+" ("+suffix+")"+extension
+        suffix++
+    }
+    val destination=DocumentsContract.createDocument(resolver,parent,"application/vnd.android.package-archive",destinationName)
+        ?: throw IllegalStateException("Android could not create "+destinationName+" in the selected folder.")
     var connection:HttpURLConnection?=null
     try {
         connection=(URL(asset.url).openConnection() as HttpURLConnection).apply {
@@ -628,7 +643,7 @@ private fun downloadApkToTree(context:Context,treeUri:Uri,asset:ReleaseAsset):St
         resolver.openOutputStream(destination,"w")?.use { output ->
             connection.inputStream.use { input -> input.copyTo(output) }
         } ?: throw IllegalStateException("Android could not open the selected folder for writing.")
-        return safeName
+        return destinationName
     } catch(e:Exception) {
         runCatching { DocumentsContract.deleteDocument(resolver,destination) }
         throw e
