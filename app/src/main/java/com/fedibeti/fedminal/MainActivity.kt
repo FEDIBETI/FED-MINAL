@@ -741,21 +741,39 @@ private fun downloadApkToTree(context:Context,treeUri:Uri,asset:ReleaseAsset):St
         ?: throw IllegalStateException("Android could not create "+destinationName+" in the selected folder.")
     var connection:HttpURLConnection?=null
     try {
-        connection=(URL(asset.url).openConnection() as HttpURLConnection).apply {
-            connectTimeout=20000
-            readTimeout=30000
-            instanceFollowRedirects=true
-            setRequestProperty("User-Agent","FED-MINAL-Android")
+        var currentUrl=URL(asset.url)
+        var redirects=0
+        while(true) {
+            val host=currentUrl.host.lowercase()
+            val trustedHost=host=="github.com" || host=="githubusercontent.com" || host.endsWith(".githubusercontent.com")
+            if(!currentUrl.protocol.equals("https",true) || !trustedHost || (currentUrl.port!=-1 && currentUrl.port!=443)) {
+                throw IllegalStateException("Download redirected to an untrusted address; the file was blocked.")
+            }
+            connection=(currentUrl.openConnection() as HttpURLConnection).apply {
+                connectTimeout=20000
+                readTimeout=30000
+                instanceFollowRedirects=false
+                setRequestProperty("User-Agent","FED-MINAL-Android")
+            }
+            val code=connection.responseCode
+            if(code in setOf(301,302,303,307,308)) {
+                if(redirects>=5) throw IllegalStateException("GitHub download exceeded the redirect limit.")
+                val location=connection.getHeaderField("Location")
+                    ?: throw IllegalStateException("GitHub returned a redirect without a destination.")
+                val nextUrl=URL(currentUrl,location)
+                connection.disconnect()
+                connection=null
+                currentUrl=nextUrl
+                redirects++
+                continue
+            }
+            if(code !in 200..299) throw IllegalStateException("GitHub download returned HTTP "+code+".")
+            break
         }
-        val code=connection.responseCode
-        if(code !in 200..299) throw IllegalStateException("GitHub download returned HTTP "+code+".")
-        val finalUrl=connection.url
-        val finalHost=finalUrl.host.lowercase()
-        val trustedHost=finalHost=="github.com" || finalHost=="githubusercontent.com" || finalHost.endsWith(".githubusercontent.com")
-        if(!finalUrl.protocol.equals("https",true) || !trustedHost) throw IllegalStateException("Download redirected to an untrusted address; the file was blocked.")
+        val activeConnection=connection ?: throw IllegalStateException("GitHub download connection was not established.")
         val sha256=MessageDigest.getInstance("SHA-256")
         val copied=resolver.openOutputStream(destination,"w")?.use { output ->
-            connection.inputStream.use { input ->
+            activeConnection.inputStream.use { input ->
                 DigestInputStream(input,sha256).use { verifiedInput -> verifiedInput.copyTo(output) }
             }
         } ?: throw IllegalStateException("Android could not open the selected folder for writing.")
