@@ -56,6 +56,19 @@ private data class Project(val name:String,val fullName:String,val description:S
 private data class Release(val tag:String,val title:String,val date:String,val notes:String,val url:String,val assets:List<ReleaseAsset>)
 private data class ReleaseAsset(val name:String,val url:String,val size:Long,val downloads:Int)
 private data class DownloadRecord(val name:String,val id:Long,val status:String="Queued")
+
+private object RustTerminal {
+    val available:Boolean = runCatching {
+        System.loadLibrary("fedminal_terminal_core")
+        true
+    }.getOrDefault(false)
+
+    @JvmStatic external fun nativeParseCommand(input:String):String
+
+    fun parse(input:String):JSONObject? = if(!available) null else runCatching {
+        JSONObject(nativeParseCommand(input))
+    }.getOrNull()
+}
 private sealed class ApiResult<out T> {
     data class Success<T>(val value:T):ApiResult<T>()
     data object Missing:ApiResult<Nothing>()
@@ -81,7 +94,7 @@ class MainActivity:ComponentActivity() {
             var selectedProject by remember { mutableStateOf<Project?>(null) }
             var projectReleaseText by remember { mutableStateOf("Release information has not been loaded yet.") }
             var loadingProjectReleases by remember { mutableStateOf(false) }
-            var lines by remember { mutableStateOf(listOf("FED-MINAL terminal ready.","Connected account: FEDIBETI","Type /help to see commands.")) }
+            var lines by remember { mutableStateOf(listOf("FED-MINAL terminal ready.","Connected account: FEDIBETI",if(RustTerminal.available) "Rust terminal parser: loaded." else "Rust native parser unavailable; Kotlin compatibility mode active.","Type /help to see commands.")) }
             val scope=rememberCoroutineScope()
             fun save(list:List<Project>) { projects=list; prefs.edit().putString("projects",writeProjects(list)).apply() }
             fun append(msg:String) { lines=(lines+msg).takeLast(120) }
@@ -111,6 +124,15 @@ class MainActivity:ComponentActivity() {
             fun runCommand(raw:String) {
                 val cmd=raw.trim()
                 if(cmd.isBlank() || busy) return
+                val rustResult=RustTerminal.parse(cmd)
+                if(RustTerminal.available && rustResult==null) {
+                    log(cmd,"Rust terminal parser could not process this command. No action was taken.")
+                    return
+                }
+                if(rustResult!=null && !rustResult.optBoolean("valid")) {
+                    log(cmd,rustResult.optString("error","Invalid command syntax."))
+                    return
+                }
                 if(commandHistory.lastOrNull()!=cmd) {
                     commandHistory=(commandHistory+cmd).takeLast(50)
                     prefs.edit().putString("command_history",writeHistory(commandHistory)).apply()
