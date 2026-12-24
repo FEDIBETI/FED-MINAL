@@ -447,8 +447,15 @@ class MainActivity:ComponentActivity() {
                                     val release=if(version.equals("latest",true)) result.value.firstOrNull() else result.value.firstOrNull{it.tag.equals(version,true)||it.tag.removePrefix("v").equals(version.removePrefix("v"),true)}
                                     if(release==null) "Release not found: "+version
                                     else {
-                                        startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,Uri.parse(release.url)))
-                                        "Opening "+fullName+" release "+release.tag+" in your browser. No download was started."
+                                        val releaseUri=Uri.parse(release.url)
+                                        if(!releaseUri.scheme.equals("https",true)||!releaseUri.host.equals("github.com",true)) {
+                                            "Blocked: GitHub returned an unexpected or insecure release URL."
+                                        } else {
+                                            withContext(Dispatchers.Main) {
+                                                startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,releaseUri))
+                                            }
+                                            "Opening "+fullName+" release "+release.tag+" in your browser. No download was started."
+                                        }
                                     }
                                 }
                                 ApiResult.Missing -> "No published releases found for "+fullName+"."
