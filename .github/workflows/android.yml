@@ -62,6 +62,15 @@ jobs:
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
 
+      - name: Verify native libraries are packaged in APK
+        run: |
+          set -e
+          APK="$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)"
+          test -n "$APK"
+          for ABI in arm64-v8a armeabi-v7a x86_64; do
+            unzip -l "$APK" | grep -q "lib/$ABI/libfedminal_terminal_core.so"
+          done
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
