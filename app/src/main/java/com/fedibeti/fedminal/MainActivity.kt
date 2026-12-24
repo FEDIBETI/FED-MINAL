@@ -726,17 +726,20 @@ private fun downloadApkToTree(context:Context,treeUri:Uri,asset:ReleaseAsset):St
             val expected=asset.digest.substringAfter(":").trim().lowercase()
             if(expected.length!=64 || actual!=expected) throw IllegalStateException("SHA-256 verification failed. The APK was not kept.")
         }
-        val hasManifest=resolver.openInputStream(destination)?.use { stream ->
+        val archiveValid=resolver.openInputStream(destination)?.use { stream ->
             ZipInputStream(stream).use { zip ->
-                var found=false
+                var foundManifest=false
+                val buffer=ByteArray(16*1024)
                 while(true) {
                     val entry=zip.nextEntry ?: break
-                    if(entry.name=="AndroidManifest.xml") { found=true; break }
+                    if(entry.name=="AndroidManifest.xml") foundManifest=true
+                    while(zip.read(buffer)!=-1) { /* Read every entry to verify the complete archive. */ }
+                    zip.closeEntry()
                 }
-                found
+                foundManifest
             }
         } ?: false
-        if(!hasManifest) throw IllegalStateException("The downloaded file is not a valid Android APK archive. The file was not kept.")
+        if(!archiveValid) throw IllegalStateException("The downloaded file is not a complete, valid Android APK archive. The file was not kept.")
         return destinationName
     } catch(e:Exception) {
         runCatching { DocumentsContract.deleteDocument(resolver,destination) }
