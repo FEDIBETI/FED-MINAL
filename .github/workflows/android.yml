@@ -40,8 +40,9 @@ jobs:
         run: cargo install cargo-ndk --locked
 
       - name: Build Rust terminal core for Android
+        working-directory: rust/terminal-core
         run: |
-          cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o app/src/main/jniLibs build --release --manifest-path rust/terminal-core/Cargo.toml
+          cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o ../../app/src/main/jniLibs build --release
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
