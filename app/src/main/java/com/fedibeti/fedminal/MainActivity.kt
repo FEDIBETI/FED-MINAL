@@ -45,6 +45,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.DigestInputStream
 import java.security.MessageDigest
+import java.util.zip.ZipInputStream
 
 private val bg = Color(0xFF080D16)
 private val panel = Color(0xFF101A2A)
@@ -725,6 +726,17 @@ private fun downloadApkToTree(context:Context,treeUri:Uri,asset:ReleaseAsset):St
             val expected=asset.digest.substringAfter(":").trim().lowercase()
             if(expected.length!=64 || actual!=expected) throw IllegalStateException("SHA-256 verification failed. The APK was not kept.")
         }
+        val hasManifest=resolver.openInputStream(destination)?.use { stream ->
+            ZipInputStream(stream).use { zip ->
+                var found=false
+                while(true) {
+                    val entry=zip.nextEntry ?: break
+                    if(entry.name=="AndroidManifest.xml") { found=true; break }
+                }
+                found
+            }
+        } ?: false
+        if(!hasManifest) throw IllegalStateException("The downloaded file is not a valid Android APK archive. The file was not kept.")
         return destinationName
     } catch(e:Exception) {
         runCatching { DocumentsContract.deleteDocument(resolver,destination) }
