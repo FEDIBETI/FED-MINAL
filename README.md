@@ -4,7 +4,7 @@
 
 FED-MINAL lets you explicitly add repositories from the `FEDIBETI` GitHub profile to a personal project catalogue, inspect their details and releases, and download APK assets from GitHub Releases.
 
-<text>Latest release: [FED-MINAL v0.1.0](https://github.com/FEDIBETI/FED-MINAL/releases/tag/v0.1.0) · [Download APK](https://github.com/FEDIBETI/FED-MINAL/releases/download/v0.1.0/FED-MINAL-v0.1.0.apk)</text>
+Latest release: [FED-MINAL v0.1.0](https://github.com/FEDIBETI/FED-MINAL/releases/tag/v0.1.0) · [Download APK](https://github.com/FEDIBETI/FED-MINAL/releases/download/v0.1.0/FED-MINAL-v0.1.0.apk)
 
 > **Compatibility notice:** FED-MINAL v0.1.0 supports repositories owned by the GitHub account **`FEDIBETI` only**. Repositories owned by other users or organizations are not supported in this version.
 
