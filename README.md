@@ -34,6 +34,7 @@ FED-MINAL lets you add selected repositories from the `FEDIBETI` GitHub account 
 - Clear terminal output independently of saved command history.
 - Refresh saved repository metadata from GitHub.
 - Confirmation-based project removal with `/remove confirm` and `/remove cancel`; this only changes the local catalogue.
+- Native Rust command parsing through JNI, including quoted-argument tokenization and invalid/unclosed-quote checks before Kotlin executes a command.
 - View saved project details locally with `/project info` without a network request.
 - Excludes VOIDEX and The-ZULFIQAR-Add-On from the catalogue.
 
@@ -90,11 +91,12 @@ Projects must be added before using project-specific commands. Opening a project
 - Gradle Kotlin DSL — Android build configuration.
 - GitHub REST API — repository and release metadata.
 - Android Storage Access Framework — user-selected APK download destinations.
-- Rust terminal engine — planned; the current command handling is implemented in Kotlin.
+- Rust terminal core — native command tokenization and syntax validation, compiled for Android ARM64, ARM32, and x86-64 and called through JNI.
+- Kotlin — command dispatch, Android UI and platform services, GitHub API access, and downloads.
 
 ## Build
 
-GitHub Actions builds a debug APK on pushes, pull requests, and manual workflow runs. The generated APK is available from the workflow's artifacts.
+GitHub Actions builds the Rust native library for Android ARM64, ARM32, and x86-64, packages it into the debug APK, and uploads the APK artifact. A separate Rust workflow runs the terminal-core unit tests. Android APK builds run on pushes, pull requests, and manual workflow runs.
 
 ## Project scope
 
