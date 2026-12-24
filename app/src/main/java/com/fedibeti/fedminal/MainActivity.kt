@@ -122,17 +122,26 @@ class MainActivity:ComponentActivity() {
                 }
             }
             fun runCommand(raw:String) {
-                val cmd=raw.trim()
-                if(cmd.isBlank() || busy) return
-                val rustResult=RustTerminal.parse(cmd)
+                val rawCommand=raw.trim()
+                if(rawCommand.isBlank() || busy) return
+                val rustResult=RustTerminal.parse(rawCommand)
                 if(RustTerminal.available && rustResult==null) {
-                    log(cmd,"Rust terminal parser could not process this command. No action was taken.")
+                    log(rawCommand,"Rust terminal parser could not process this command. No action was taken.")
                     return
                 }
                 if(rustResult!=null && !rustResult.optBoolean("valid")) {
-                    log(cmd,rustResult.optString("error","Invalid command syntax."))
+                    log(rawCommand,rustResult.optString("error","Invalid command syntax."))
                     return
                 }
+                val parsedTokens=rustResult?.optJSONArray("tokens")
+                val cmd=if(parsedTokens!=null) {
+                    (0 until parsedTokens.length()).joinToString(" ") { index ->
+                        val token=parsedTokens.optString(index)
+                        if(token.any { it.isWhitespace() || it=='"' }) {
+                            "\""+token.replace("\\","\\\\").replace("\"","\\\"")+"\""
+                        } else token
+                    }
+                } else rawCommand
                 if(commandHistory.lastOrNull()!=cmd) {
                     commandHistory=(commandHistory+cmd).takeLast(50)
                     prefs.edit().putString("command_history",writeHistory(commandHistory)).apply()
