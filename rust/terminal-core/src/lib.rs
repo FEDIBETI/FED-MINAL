@@ -1,0 +1,121 @@
+use serde::Serialize;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ParseResult {
+    pub valid: bool,
+    pub tokens: Vec<String>,
+    pub error: Option<String>,
+}
+
+pub fn parse_command(input: &str) -> ParseResult {
+    let mut tokens = Vec::new();
+    let mut current = String::new();
+    let mut quote: Option<char> = None;
+    let mut escaping = false;
+
+    for ch in input.trim().chars() {
+        if escaping {
+            current.push(ch);
+            escaping = false;
+            continue;
+        }
+        if ch == '\\' && quote.is_some() {
+            escaping = true;
+            continue;
+        }
+        match quote {
+            Some(q) if ch == q => quote = None,
+            Some(_) => current.push(ch),
+            None if ch == '"' || ch == '\'' => quote = Some(ch),
+            None if ch.is_whitespace() => {
+                if !current.is_empty() {
+                    tokens.push(std::mem::take(&mut current));
+                }
+            }
+            None => current.push(ch),
+        }
+    }
+
+    if escaping {
+        current.push('\\');
+    }
+    if quote.is_some() {
+        return ParseResult {
+            valid: false,
+            tokens,
+            error: Some("Unclosed quote in command.".to_string()),
+        };
+    }
+    if !current.is_empty() {
+        tokens.push(current);
+    }
+    if tokens.is_empty() {
+        return ParseResult {
+            valid: false,
+            tokens,
+            error: Some("Command is empty.".to_string()),
+        };
+    }
+    ParseResult { valid: true, tokens, error: None }
+}
+
+pub fn parse_command_json(input: &str) -> String {
+    serde_json::to_string(&parse_command(input))
+        .unwrap_or_else(|_| r#"{"valid":false,"tokens":[],"error":"Parser serialization failed."}"#.to_string())
+}
+
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub extern "system" fn Java_com_fedibeti_fedminal_RustTerminal_nativeParseCommand(
+    mut env: jni::JNIEnv,
+    _class: jni::objects::JClass,
+    input: jni::objects::JString,
+) -> jni::sys::jstring {
+    let input: String = match env.get_string(&input) {
+        Ok(value) => value.into(),
+        Err(_) => return std::ptr::null_mut(),
+    };
+    let output = parse_command_json(&input);
+    match env.new_string(output) {
+        Ok(value) => value.into_raw(),
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_quoted_repository_name() {
+        let parsed = parse_command(r#"/add app "Draxzix-Player""#);
+        assert!(parsed.valid);
+        assert_eq!(parsed.tokens, vec!["/add", "app", "Draxzix-Player"]);
+    }
+
+    #[test]
+    fn parses_single_quotes_and_spaces() {
+        let parsed = parse_command("/download version 'latest' from 'Draxzix Player'");
+        assert!(parsed.valid);
+        assert_eq!(parsed.tokens, vec!["/download", "version", "latest", "from", "Draxzix Player"]);
+    }
+
+    #[test]
+    fn rejects_unclosed_quotes() {
+        let parsed = parse_command(r#"/add app "Draxzix-Player"#);
+        assert!(!parsed.valid);
+        assert_eq!(parsed.error.as_deref(), Some("Unclosed quote in command."));
+    }
+
+    #[test]
+    fn rejects_empty_commands() {
+        assert!(!parse_command("   ").valid);
+    }
+
+    #[test]
+    fn preserves_escaped_quotes_inside_quotes() {
+        let parsed = parse_command(r#"/copy project "A \"quoted\" name""#);
+        assert!(parsed.valid);
+        assert_eq!(parsed.tokens[2], "A \"quoted\" name");
+    }
+}
