@@ -35,6 +35,7 @@ FED-MINAL lets you add selected repositories from the `FEDIBETI` GitHub account 
 - Refresh saved repository metadata from GitHub.
 - Confirmation-based project removal with `/remove confirm` and `/remove cancel`; this only changes the local catalogue.
 - Native Rust command parsing through JNI, including quoted-argument tokenization and invalid/unclosed-quote checks before Kotlin executes a command.
+- `/engine` reports whether the native Rust parser or Kotlin compatibility mode is active.
 - View saved project details locally with `/project info` without a network request.
 - Excludes VOIDEX and The-ZULFIQAR-Add-On from the catalogue.
 
