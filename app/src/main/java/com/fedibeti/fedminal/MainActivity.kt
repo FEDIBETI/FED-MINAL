@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
@@ -652,7 +653,7 @@ class MainActivity:ComponentActivity() {
                         HorizontalDivider(color=Color(0xFF23344A))
                         Row(Modifier.padding(top=9.dp),verticalAlignment=Alignment.CenterVertically) {
                             Text("›",color=blue,fontSize=20.sp); Spacer(Modifier.width(8.dp))
-                            BasicTextField(value=command,onValueChange={command=it},modifier=Modifier.weight(1f),singleLine=true,
+                            BasicTextField(value=command,onValueChange={command=it},modifier=Modifier.weight(1f),singleLine=true,cursorBrush=SolidColor(blue),
                                 textStyle=TextStyle(color=Color.White,fontSize=13.sp,fontFamily=FontFamily.Monospace),
                                 keyboardOptions=KeyboardOptions(imeAction=ImeAction.Send),
                                 keyboardActions=KeyboardActions(onSend={runCommand(command);command=""}),
