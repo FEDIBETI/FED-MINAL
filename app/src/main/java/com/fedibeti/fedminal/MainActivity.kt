@@ -72,6 +72,7 @@ class MainActivity:ComponentActivity() {
             var downloadFolderUri by remember { mutableStateOf(prefs.getString("download_folder_uri",null)) }
             var sortMode by remember { mutableStateOf(prefs.getString("sort_mode","name") ?: "name") }
             var pendingRemoval by remember { mutableStateOf<String?>(null) }
+            var pendingDownloadClear by remember { mutableStateOf<String?>(null) }
             var pendingRestore by remember { mutableStateOf<List<Project>?>(null) }
             var pendingRestoreSkipped by remember { mutableStateOf(0) }
             val sortedProjects=when(sortMode) { "stars" -> projects.sortedWith(compareByDescending<Project>{it.stars}.thenBy{it.name.lowercase()}); "recent" -> projects; else -> projects.sortedBy{it.name.lowercase()} }
@@ -485,6 +486,34 @@ class MainActivity:ComponentActivity() {
                                 }
                                 ApiResult.Missing -> "No published releases found for "+fullName+"."
                                 is ApiResult.Error -> "GitHub error: "+result.message
+                            }
+                        }
+                    }
+                    cmd.equals("/downloads clear confirm",true)->{
+                        val target=pendingDownloadClear
+                        if(target==null) log(cmd,"No download-record cleanup is awaiting confirmation.")
+                        else {
+                            val records=readDownloads(prefs.getString("downloads","[]")!!)
+                            val kept=records.filterNot{it.status.equals(target,true)}
+                            val removed=records.size-kept.size
+                            prefs.edit().putString("downloads",writeDownloads(kept)).apply()
+                            pendingDownloadClear=null
+                            log(cmd,"Removed "+removed+" "+target+" download record(s). APK files in your selected folder were not changed.")
+                        }
+                    }
+                    cmd.equals("/downloads clear cancel",true)->{
+                        pendingDownloadClear=null
+                        log(cmd,"Download-record cleanup cancelled. Nothing was changed.")
+                    }
+                    cmd.startsWith("/downloads clear ",true)->{
+                        val target=cmd.substringAfter("/downloads clear ").trim().lowercase()
+                        if(target !in setOf("completed","failed")) log(cmd,"Usage: /downloads clear completed|failed")
+                        else {
+                            val count=readDownloads(prefs.getString("downloads","[]")!!).count{it.status.equals(target,true)}
+                            if(count==0) log(cmd,"There are no "+target+" download records to clear.")
+                            else {
+                                pendingDownloadClear=target
+                                log(cmd,"This will remove "+count+" "+target+" record(s) from FED-MINAL only. APK files will NOT be deleted. Type /downloads clear confirm to proceed or /downloads clear cancel to keep them.")
                             }
                         }
                     }
