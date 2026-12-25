@@ -272,6 +272,34 @@ class MainActivity:ComponentActivity() {
                     }
                     cmd.equals("/info",true)->log(cmd,"FED-MINAL • GitHub project terminal\nOwner: "+OWNER+"\nRelease browsing and APK download commands are enabled.")
                     cmd.equals("/engine",true)->log(cmd,if(RustTerminal.available) "Terminal engine: Rust native core\nBridge: JNI\nCommand parsing: native tokenization and syntax validation\nCommand execution: Kotlin Android layer" else "Terminal engine: Kotlin compatibility mode\nRust native core is not available on this device build.")
+                    cmd.startsWith("/add repo ",true)->{
+                        val rawTarget=cmd.substringAfter("/add repo ").trim()
+                        val fromIndex=rawTarget.lastIndexOf(" from ")
+                        val repoName=(if(fromIndex>=0) rawTarget.substring(0,fromIndex) else rawTarget).trim().removeSurrounding("\\"").removeSurrounding("'")
+                        val creator=(if(fromIndex>=0) rawTarget.substring(fromIndex+6) else "").trim().removeSurrounding("\\"").removeSurrounding("'")
+                        val reference=if(repoName.contains("/") && creator.isBlank()) repoName else (creator.ifBlank{OWNER})+"/"+repoName
+                        when {
+                            repoName.isBlank() -> log(cmd,"Usage: /add repo \\"Repository-Name\\" [from \\"Creator\\"]")
+                            reference.split("/").size!=2 -> log(cmd,"Use a repository name and optional creator, or a single owner/repository reference.")
+                            reference.substringAfter("/").lowercase() in excluded -> log(cmd,"That repository is excluded from FED-MINAL.")
+                            else -> {
+                                busy=true; append("> "+cmd); append("Looking up "+reference+" on GitHub ...")
+                                scope.launch {
+                                    try {
+                                        when(val result=withContext(Dispatchers.IO){lookupRepository(reference)}) {
+                                            is ApiResult.Success -> {
+                                                val project=result.value
+                                                if(projects.any{it.fullName.equals(project.fullName,true)}) append("Already in your catalogue: "+project.fullName+".")
+                                                else {save(projects+project);append("Added "+project.fullName+" to your catalogue.")}
+                                            }
+                                            ApiResult.Missing -> append("Public repository not found: "+reference+". Check the owner and repository spelling.")
+                                            is ApiResult.Error -> append("GitHub lookup failed: "+result.message)
+                                        }
+                                    } finally { busy=false }
+                                }
+                            }
+                        }
+                    }
                     cmd.startsWith("/add app ",true)->{
                         val repo=cmd.substringAfter("/add app ").trim().removeSurrounding("\"").removeSurrounding("'")
                         when {
@@ -348,7 +376,7 @@ class MainActivity:ComponentActivity() {
                             busy=true; append("> "+cmd); append("Checking "+project.fullName+" on GitHub ...")
                             scope.launch {
                                 try {
-                                    when(val result=withContext(Dispatchers.IO){lookupRepository(project.name)}) {
+                                    when(val result=withContext(Dispatchers.IO){lookupRepository(project.fullName)}) {
                                         is ApiResult.Success -> {
                                             val latest=result.value
                                             val changes=mutableListOf<String>()
@@ -372,8 +400,8 @@ class MainActivity:ComponentActivity() {
                             busy=true; append("> "+cmd); append("Refreshing "+projects[index].fullName+" from GitHub ...")
                             scope.launch {
                                 try {
-                                    val projectName=projects[index].name
-                                    when(val result=withContext(Dispatchers.IO){lookupRepository(projectName)}) {
+                                    val projectFullName=projects[index].fullName
+                                    when(val result=withContext(Dispatchers.IO){lookupRepository(projectFullName)}) {
                                         is ApiResult.Success -> {
                                             val updated=projects.toMutableList()
                                             val currentIndex=updated.indexOfFirst{it.fullName.equals(result.value.fullName,true)}
@@ -833,13 +861,24 @@ private fun apiGet(path:String):String? {
         else c.inputStream.bufferedReader().use{it.readText()}
     } finally { c?.disconnect() }
 }
-private fun lookupRepository(repo:String):ApiResult<Project> = try {
-    val raw=apiGet("/repos/"+OWNER+"/"+java.net.URLEncoder.encode(repo,"UTF-8"))
-        ?: return ApiResult.Missing
+private fun lookupRepository(reference:String):ApiResult<Project> = try {
+    val parts=reference.trim().split("/")
+    if(parts.size !in 1..2 || parts.any{!it.matches(Regex("[A-Za-z0-9_.-]{1,100}")) || it=="." || it==".."}) {
+        return ApiResult.Error("Invalid repository reference. Use Repository or Creator/Repository.")
+    }
+    val owner=if(parts.size==2) parts[0] else OWNER
+    val repo=if(parts.size==2) parts[1] else parts[0]
+    if(repo.lowercase() in excluded) return ApiResult.Error("This repository is excluded.")
+    val encodedOwner=java.net.URLEncoder.encode(owner,"UTF-8")
+    val encodedRepo=java.net.URLEncoder.encode(repo,"UTF-8")
+    val raw=apiGet("/repos/"+encodedOwner+"/"+encodedRepo) ?: return ApiResult.Missing
     val j=JSONObject(raw)
-    val n=j.optString("name",repo)
-    if(n.lowercase() in excluded) ApiResult.Error("This repository is excluded.")
-    else ApiResult.Success(Project(n,j.optString("full_name"),j.optString("description"),j.optString("html_url"),j.optJSONObject("owner")?.optString("avatar_url","")?:"",j.optInt("stargazers_count")))
+    val fullName=j.optString("full_name")
+    val actualParts=fullName.split("/")
+    if(actualParts.size!=2 || actualParts.any{it.isBlank()}) return ApiResult.Error("GitHub returned an invalid repository identity.")
+    val actualRepo=j.optString("name",repo)
+    if(actualRepo.lowercase() in excluded) return ApiResult.Error("This repository is excluded.")
+    ApiResult.Success(Project(actualRepo,fullName,j.optString("description"),j.optString("html_url"),j.optJSONObject("owner")?.optString("avatar_url","")?:"",j.optInt("stargazers_count")))
 } catch(e:kotlinx.coroutines.CancellationException) { throw e }
   catch(e:Exception) { ApiResult.Error(e.message?:"Network unavailable.") }
 
@@ -886,10 +925,11 @@ private fun parseCatalogueBackup(raw:String):ApiResult<CatalogueBackup> {
         val uri=Uri.parse(url)
         val owner=fullName.substringBefore("/", "")
         val repo=fullName.substringAfter("/", "")
-        val allowed=name.isNotBlank() && owner.equals(OWNER,true) && repo.isNotBlank() &&
+        val allowed=name.isNotBlank() && owner.matches(Regex("[A-Za-z0-9_.-]{1,100}")) &&
+            repo.matches(Regex("[A-Za-z0-9_.-]{1,100}")) && owner!="." && owner!=".." && repo!="." && repo!=".." &&
             name.lowercase() !in excluded && repo.lowercase() !in excluded &&
             uri.scheme.equals("https",true) && uri.host.equals("github.com",true) &&
-            uri.path.equals("/"+fullName,true)
+            uri.path.equals("/"+fullName,true) && uri.query==null && uri.fragment==null
         if(!allowed) { skipped++; continue }
         valid.add(Project(name,fullName,item.optString("description"),url,item.optString("icon"),item.optInt("stars").coerceAtLeast(0)))
     }
