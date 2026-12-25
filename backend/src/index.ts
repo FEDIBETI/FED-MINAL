@@ -5,7 +5,7 @@ export interface Env {
   GITHUB_CLIENT_ID: string;
   GITHUB_CLIENT_SECRET: string;
   GITHUB_OAUTH_REDIRECT_URI: string;
-  CREATOR_GITHUB_ID: string;
+  CREATOR_GITHUB_ID?: string;
   APP_ORIGIN?: string;
 }
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
@@ -133,7 +133,7 @@ async function handler(req:Request,env:Env):Promise<Response> {
     const account=await env.DB.prepare("SELECT password_hash,github_id FROM users WHERE id=?").bind(user.id).first<any>();
     if(!account?.github_id) return json({ok:true,linked:false});
     if(!account.password_hash) return json({error:"Add a password before unlinking GitHub so you do not lose access."},409);
-    await env.DB.prepare("UPDATE users SET github_id=NULL,github_login=NULL,updated_at=? WHERE id=?").bind(now(),user.id).run();
+    await env.DB.prepare("UPDATE users SET github_id=NULL,github_login=NULL,role=CASE WHEN role='creator' THEN 'user' ELSE role END,updated_at=? WHERE id=?").bind(now(),user.id).run();
     await audit(env,user.id,"account.github.unlink","user",user.id);
     return json({ok:true,linked:false});
   }
