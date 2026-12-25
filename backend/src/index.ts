@@ -67,7 +67,7 @@ async function handler(req:Request,env:Env):Promise<Response> {
     "/auth/github/callback":{limit:20,scope:"github-callback"}
   };
   const rate=rateConfig[path];
-  if(rate && req.method==="POST" || rate && path==="/auth/github/start" && req.method==="GET" || rate && path==="/auth/github/callback" && req.method==="GET") {
+  if(rate && (req.method==="POST" || ((path==="/auth/github/start" || path==="/auth/github/callback") && req.method==="GET"))) {
     if(!await rateLimit(req,env,rate.scope,rate.limit)) return json({error:"Too many attempts. Please wait before trying again."},429);
   }
   if(path==="/auth/register" && req.method==="POST") {
