@@ -14,6 +14,26 @@ const id = () => crypto.randomUUID();
 const bytes = (n:number) => crypto.getRandomValues(new Uint8Array(n));
 const b64 = (v:Uint8Array) => btoa(String.fromCharCode(...v)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 async function digest(value:string) { const h=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value)); return b64(new Uint8Array(h)); }
+async function ipHash(req:Request,env:Env,scope:string) {
+  const ip=req.headers.get("CF-Connecting-IP")||"unknown";
+  if(!env.IP_HASH_SECRET) return null;
+  const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(env.IP_HASH_SECRET),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  const mac=await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(ip+"|"+scope));
+  return b64(new Uint8Array(mac));
+}
+async function isIpRestricted(req:Request,env:Env) {
+  const hash=await ipHash(req,env,"restriction");
+  if(!hash) return false;
+  const row=await env.DB.prepare("SELECT id FROM ip_restrictions WHERE ip_hash=? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>?) LIMIT 1").bind(hash,now()).first<any>();
+  return !!row;
+}
+async function rateLimit(req:Request,env:Env,scope:string,limit:number,windowSeconds=600) {
+  const bucket=await ipHash(req,env,"rate:"+scope);
+  if(!bucket) return true;
+  const t=now(), windowStart=Math.floor(t/windowSeconds)*windowSeconds;
+  const row=await env.DB.prepare("INSERT INTO rate_limits(bucket_key,window_start,request_count) VALUES(?,?,1) ON CONFLICT(bucket_key) DO UPDATE SET window_start=CASE WHEN rate_limits.window_start<? THEN excluded.window_start ELSE rate_limits.window_start END, request_count=CASE WHEN rate_limits.window_start<? THEN 1 ELSE rate_limits.request_count+1 END RETURNING request_count").bind(bucket,windowStart,windowStart,windowStart).first<any>();
+  return Number(row?.request_count||0)<=limit;
+}
 async function passwordHash(password:string,salt:string) {
   const material=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveBits"]);
   const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt:new TextEncoder().encode(salt),iterations:310000,hash:"SHA-256"},material,256);
@@ -39,6 +59,17 @@ async function handler(req:Request,env:Env):Promise<Response> {
   const url=new URL(req.url), path=url.pathname;
   if(req.method==="OPTIONS") return new Response(null,{status:204,headers:cors(req,env)});
   if(path==="/health" && req.method==="GET") return json({ok:true,service:"FED-MINAL API"});
+  if(await isIpRestricted(req,env)) return json({error:"Requests from this network are restricted."},403);
+  const rateConfig:Record<string,{limit:number;scope:string}|undefined>={
+    "/auth/register":{limit:5,scope:"register"},
+    "/auth/login":{limit:10,scope:"login"},
+    "/auth/github/start":{limit:10,scope:"github-start"},
+    "/auth/github/callback":{limit:20,scope:"github-callback"}
+  };
+  const rate=rateConfig[path];
+  if(rate && req.method==="POST" || rate && path==="/auth/github/start" && req.method==="GET" || rate && path==="/auth/github/callback" && req.method==="GET") {
+    if(!await rateLimit(req,env,rate.scope,rate.limit)) return json({error:"Too many attempts. Please wait before trying again."},429);
+  }
   if(path==="/auth/register" && req.method==="POST") {
     const body=await req.json<any>().catch(()=>null); if(!body) return json({error:"Invalid JSON"},400);
     const username=String(body.username||"").trim(), password=String(body.password||"");
