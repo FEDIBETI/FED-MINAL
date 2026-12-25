@@ -14,18 +14,21 @@ This is the Cloudflare Workers + D1 backend foundation. It is not deployed yet.
 1. Create a Cloudflare D1 database named `fed-minal`.
 2. Apply `schema.sql` using `wrangler d1 execute fed-minal --remote --file=backend/schema.sql`.
 3. Replace the placeholder database ID in `wrangler.toml`.
-4. Configure secrets with Wrangler: `SESSION_SECRET`, `IP_HASH_SECRET`, `GITHUB_CLIENT_ID`, and `GITHUB_CLIENT_SECRET`.
+4. Configure secrets with Wrangler: `SESSION_SECRET`, `IP_HASH_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, and `CREATOR_GITHUB_ID` (the numeric GitHub account ID for `FEDIBETI`, verified independently from GitHub).
 5. Deploy from this directory with Wrangler.
 
 Do not put secret values in GitHub files, Android resources, or the APK. Do not share them in chat.
 
 ## Important implementation status
-The API foundation is not yet production-ready. GitHub OAuth callback/linking, rate limiting, abuse-resistant IP restriction enforcement, moderation appeals/reports, role delegation, privacy retention controls, and Android client integration remain to be implemented and tested before public account registration is enabled. The creator role must be provisioned directly in D1 by the owner after verifying the GitHub OAuth identity; never grant it based on a username supplied by the client.
+The API foundation is not yet production-ready. GitHub OAuth login/link/unlink endpoints now use single-use state values, PKCE, server-side GitHub identity verification, and the configured numeric `CREATOR_GITHUB_ID`. A matching verified identity is the only path that can receive the Creator role; unlinking GitHub removes that role. Rate limiting, abuse-resistant IP restriction enforcement, moderation appeals/reports, role delegation, privacy retention controls, and Android client integration remain to be implemented and tested before public account registration is enabled.
 
 ## API (current foundation)
 - `GET /health`
 - `POST /auth/register` JSON: `{"username":"...","password":"..."}`
 - `POST /auth/login` JSON: `{"username":"...","password":"..."}`
+- `GET /auth/github/start?mode=login` to begin GitHub login; use `mode=link` with an existing Bearer session to link an identity. The response contains an authorization URL.
+- `GET /auth/github/callback` (GitHub OAuth callback; returns a FED-MINAL session on success)
+- `POST /auth/github/unlink` with Bearer session (requires a password account to remain linked)
 - `POST /auth/logout` with Bearer session
 - `GET /account` with Bearer session
 - Creator Bearer endpoints: `GET /creator/overview`, `GET /creator/users?q=...`, `GET /creator/audit`, `POST /creator/user/status`
