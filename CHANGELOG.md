@@ -2,6 +2,27 @@
 
 All notable FED-MINAL changes are documented here.
 
+## [Unreleased] — v0.2.0 development
+
+### Added
+- Public GitHub repository search across all users, with optional creator filters.
+- Public repository listing for a specified creator.
+- GitHub user search and profile information.
+- Public repository information lookup.
+- Explicit adding of repositories owned by other GitHub users and organizations.
+- Owner-aware release version, changelog, asset, open, copy, and APK download commands.
+- Initial Settings screen for download-folder selection, catalogue sorting, command-history controls, and app information.
+- Scrolling support in Settings for smaller displays.
+
+### Improved
+- Repository references now resolve using owner/repository identity rather than assuming every repository belongs to FEDIBETI.
+- Quoted owner and repository arguments are parsed more consistently.
+- Public repository search results remain separate from the local catalogue until the user explicitly adds a repository.
+
+### Scope
+- Public repositories only; private repository access is not included.
+- v0.2.0 is still in development and has not been published as a release.
+
 ## [0.1.0] - 2026-12-24
 
 **Initial public testing release.**
