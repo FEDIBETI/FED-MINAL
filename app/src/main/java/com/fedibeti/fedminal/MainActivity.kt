@@ -119,6 +119,12 @@ class MainActivity:ComponentActivity() {
             var accountInfo by remember { mutableStateOf<JSONObject?>(null) }
             var accountMessage by remember { mutableStateOf("Configure the deployed backend URL to use online accounts.") }
             var accountBusy by remember { mutableStateOf(false) }
+            var showCreatorDashboard by remember { mutableStateOf(false) }
+            var creatorSearch by remember { mutableStateOf("") }
+            var creatorReason by remember { mutableStateOf("") }
+            var creatorUsers by remember { mutableStateOf(listOf<JSONObject>()) }
+            var creatorStats by remember { mutableStateOf<JSONObject?>(null) }
+            var creatorMessage by remember { mutableStateOf("") }
             var projectReleaseText by remember { mutableStateOf("Release information has not been loaded yet.") }
             var loadingProjectReleases by remember { mutableStateOf(false) }
             var lines by remember { mutableStateOf(listOf("FED-MINAL terminal ready.","Connected account: FEDIBETI",if(RustTerminal.available) "Rust terminal parser: loaded." else "Rust native parser unavailable; Kotlin compatibility mode active.")+(if(interruptedCount>0) listOf(interruptedCount.toString()+" interrupted download record(s) marked Failed after restart. Check the selected folder for any incomplete file.") else emptyList())+listOf("Type /help to see commands.")) }
@@ -817,6 +823,67 @@ class MainActivity:ComponentActivity() {
                         }
                     }
                 }
+                if(showCreatorDashboard) {
+                    Dialog(onDismissRequest={showCreatorDashboard=false},properties=DialogProperties(usePlatformDefaultWidth=false)) {
+                        Column(Modifier.fillMaxSize().padding(14.dp).background(bg,RoundedCornerShape(20.dp)).verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                            Row(verticalAlignment=Alignment.CenterVertically) {
+                                Text("CREATOR DASHBOARD",color=Color.White,fontSize=20.sp,fontFamily=FontFamily.Monospace)
+                                Spacer(Modifier.weight(1f))
+                                TextButton(onClick={showCreatorDashboard=false}) { Text("CLOSE",color=blue) }
+                            }
+                            Text("OVERVIEW",color=blue,fontSize=11.sp)
+                            Text("Total users: "+(creatorStats?.optInt("users")?.toString() ?: "—")+"   Active: "+(creatorStats?.optInt("active")?.toString() ?: "—")+"   Banned: "+(creatorStats?.optInt("banned")?.toString() ?: "—"),color=Color.White,fontSize=13.sp)
+                            HorizontalDivider(color=Color(0xFF23344A))
+                            Text("USER MANAGEMENT",color=blue,fontSize=11.sp)
+                            OutlinedTextField(value=creatorSearch,onValueChange={creatorSearch=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Search username")})
+                            Button(onClick={
+                                if(accountBusy) return@Button
+                                accountBusy=true
+                                scope.launch {
+                                    try {
+                                        val q=java.net.URLEncoder.encode(creatorSearch,"UTF-8")
+                                        val result=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/users?q="+q,"GET",token=accountToken)}
+                                        val array=result.optJSONArray("users")
+                                        creatorUsers=if(array==null) emptyList() else (0 until array.length()).mapNotNull{array.optJSONObject(it)}
+                                        creatorMessage="User list refreshed."
+                                    } catch(e:Exception) { creatorMessage=e.message ?: "Search failed." }
+                                    finally { accountBusy=false }
+                                }
+                            },enabled=!accountBusy,modifier=Modifier.fillMaxWidth()) { Text("SEARCH USERS") }
+                            OutlinedTextField(value=creatorReason,onValueChange={creatorReason=it},modifier=Modifier.fillMaxWidth(),label={Text("Moderation reason")},placeholder={Text("Required for status changes")})
+                            creatorUsers.forEach { user ->
+                                Column(Modifier.fillMaxWidth().background(panel,RoundedCornerShape(10.dp)).padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
+                                    Text(user.optString("username"),color=Color.White,fontSize=14.sp)
+                                    Text(user.optString("role")+" • "+user.optString("status")+" • "+user.optString("github_login"),color=muted,fontSize=11.sp)
+                                    Text("Account ID: "+user.optString("id"),color=muted,fontSize=10.sp)
+                                    Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                                        listOf("suspended","banned","active").forEach { status ->
+                                            TextButton(onClick={
+                                                if(accountBusy) return@TextButton
+                                                if(creatorReason.trim().isBlank()) { creatorMessage="Enter a reason first."; return@TextButton }
+                                                accountBusy=true
+                                                scope.launch {
+                                                    try {
+                                                        withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/user/status","POST",JSONObject().put("userId",user.optString("id")).put("status",status).put("reason",creatorReason.trim()),accountToken)}
+                                                        creatorMessage=user.optString("username")+" updated to "+status+"."
+                                                        val refreshed=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/users?q="+java.net.URLEncoder.encode(creatorSearch,"UTF-8"),"GET",token=accountToken)}
+                                                        val array=refreshed.optJSONArray("users")
+                                                        creatorUsers=if(array==null) emptyList() else (0 until array.length()).mapNotNull{array.optJSONObject(it)}
+                                                        creatorStats=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/overview","GET",token=accountToken)}
+                                                    } catch(e:Exception) { creatorMessage=e.message ?: "Moderation action failed." }
+                                                    finally { accountBusy=false }
+                                                }
+                                            }) { Text(status.uppercase(),color=if(status=="banned") Color(0xFFFF6B6B) else blue,fontSize=10.sp) }
+                                        }
+                                    }
+                                }
+                            }
+                            if(accountBusy) LinearProgressIndicator(modifier=Modifier.fillMaxWidth(),color=blue)
+                            Text(creatorMessage,color=muted,fontSize=12.sp)
+                            Text("The backend checks every status change and records it in the audit log. Creator accounts are protected.",color=muted,fontSize=11.sp)
+                        }
+                    }
+                }
                 if(showAccount) {
                     Dialog(onDismissRequest={showAccount=false},properties=DialogProperties(usePlatformDefaultWidth=false)) {
                         Column(Modifier.fillMaxSize().padding(14.dp).background(bg,RoundedCornerShape(20.dp)).verticalScroll(rememberScrollState()).padding(22.dp),verticalArrangement=Arrangement.spacedBy(13.dp)) {
@@ -887,6 +954,22 @@ class MainActivity:ComponentActivity() {
                                 Text("Username: "+(accountInfo?.optString("username")?.takeIf{!it.isNullOrBlank()} ?: "Refresh to load"),color=Color.White,fontSize=14.sp)
                                 Text("Role: "+(accountInfo?.optString("role")?.takeIf{!it.isNullOrBlank()} ?: "Unknown"),color=muted,fontSize=12.sp)
                                 Text("Status: "+(accountInfo?.optString("status")?.takeIf{!it.isNullOrBlank()} ?: "Unknown"),color=muted,fontSize=12.sp)
+                                if(accountInfo?.optString("role")=="creator") {
+                                    Button(onClick={
+                                        showCreatorDashboard=true
+                                        accountBusy=true
+                                        scope.launch {
+                                            try {
+                                                creatorStats=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/overview","GET",token=accountToken)}
+                                                val result=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/users","GET",token=accountToken)}
+                                                val array=result.optJSONArray("users")
+                                                creatorUsers=if(array==null) emptyList() else (0 until array.length()).mapNotNull{array.optJSONObject(it)}
+                                                creatorMessage="Creator data loaded."
+                                            } catch(e:Exception) { creatorMessage=e.message ?: "Could not load Creator data." }
+                                            finally { accountBusy=false }
+                                        }
+                                    },modifier=Modifier.fillMaxWidth()) { Text("OPEN CREATOR DASHBOARD") }
+                                }
                                 Button(onClick={
                                     if(accountBusy) return@Button
                                     accountBusy=true
