@@ -229,7 +229,7 @@ class MainActivity:ComponentActivity() {
                                 if(items.length()==0) "No public repositories found for "+creator+"."
                                 else "Public repositories from "+creator+":\n"+(0 until items.length()).mapNotNull{idx->items.optJSONObject(idx)?.let{it.optString("full_name")+" — "+it.optString("description").ifBlank{"No description"}}}.joinToString("\n")
                             }
-                            else launchLookup(cmd) {
+                            else -> launchLookup(cmd) {
                                 val q=query+(if(creator.isBlank()) "" else " user:"+creator)
                                 val raw=apiGet("/search/repositories?q="+java.net.URLEncoder.encode(q,"UTF-8")+"&per_page=10")
                                 val items=JSONObject(raw ?: throw IllegalStateException("GitHub search returned no response.")).optJSONArray("items") ?: JSONArray()
