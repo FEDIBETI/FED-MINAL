@@ -975,7 +975,9 @@ private fun accountRequest(base:String,path:String,method:String,body:JSONObject
     }
     var connection:HttpURLConnection?=null
     return try {
-        connection=(URL(clean+path).openConnection() as HttpURLConnection).apply {
+        val activeConnection=(URL(clean+path).openConnection() as HttpURLConnection)
+        connection=activeConnection
+        activeConnection.apply {
             requestMethod=method
             connectTimeout=15000
             readTimeout=20000
@@ -987,9 +989,9 @@ private fun accountRequest(base:String,path:String,method:String,body:JSONObject
                 setRequestProperty("Content-Type","application/json; charset=utf-8")
             }
         }
-        if(body!=null) connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-        val code=connection.responseCode
-        val stream=if(code in 200..299) connection.inputStream else connection.errorStream
+        if(body!=null) activeConnection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+        val code=activeConnection.responseCode
+        val stream=if(code in 200..299) activeConnection.inputStream else activeConnection.errorStream
         val raw=stream?.bufferedReader()?.use{it.readText()}.orEmpty()
         val result=runCatching { JSONObject(raw) }.getOrElse { JSONObject() }
         if(code !in 200..299) throw IllegalStateException(result.optString("error").ifBlank{"Backend returned HTTP "+code+"."})
