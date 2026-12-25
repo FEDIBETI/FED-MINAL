@@ -507,7 +507,7 @@ class MainActivity:ComponentActivity() {
                         else {pendingRemoval=project.name;log(cmd,"Confirm removal of "+project.fullName+"? This only removes it from FED-MINAL, not GitHub. Type /remove confirm to continue or /remove cancel to keep it.")}
                     }
                     cmd.startsWith("/versions",true)->{
-                        val target=cmd.removePrefix("/versions").trim().removeSurrounding("\"").removeSurrounding("'")
+                        val target=cmd.removePrefix("/versions").trim()
                         val fullName=resolveRepositoryTarget(target,projects)
                         if(fullName==null) log(cmd,"Project not found. Add it first with /add app.")
                         else launchLookup(cmd) {
@@ -519,7 +519,7 @@ class MainActivity:ComponentActivity() {
                         }
                     }
                     cmd.startsWith("/changelog",true)->{
-                        val target=cmd.removePrefix("/changelog").trim().removeSurrounding("\"").removeSurrounding("'")
+                        val target=cmd.removePrefix("/changelog").trim()
                         val fullName=if(target.isBlank()) OWNER+"/"+REPOSITORY else projects.firstOrNull{it.name.equals(target,true)||it.fullName.equals(target,true)}?.fullName
                         if(fullName==null) log(cmd,"Project not found. Add it first with /add app.")
                         else launchLookup(cmd) {
