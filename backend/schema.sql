@@ -71,3 +71,30 @@ CREATE TABLE IF NOT EXISTS rate_limits (
   window_start INTEGER NOT NULL,
   request_count INTEGER NOT NULL
 );
+
+
+CREATE TABLE IF NOT EXISTS user_reports (
+  id TEXT PRIMARY KEY,
+  reporter_user_id TEXT NOT NULL REFERENCES users(id),
+  target_user_id TEXT NOT NULL REFERENCES users(id),
+  category TEXT NOT NULL,
+  description TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','reviewing','resolved','dismissed')),
+  reviewer_user_id TEXT REFERENCES users(id),
+  review_note TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS reports_status_created_idx ON user_reports(status, created_at);
+
+CREATE TABLE IF NOT EXISTS account_appeals (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  message TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','reviewing','approved','denied')),
+  reviewer_user_id TEXT REFERENCES users(id),
+  review_note TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS appeals_status_created_idx ON account_appeals(status, created_at);
