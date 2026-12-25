@@ -125,6 +125,7 @@ class MainActivity:ComponentActivity() {
             var creatorUsers by remember { mutableStateOf(listOf<JSONObject>()) }
             var creatorReports by remember { mutableStateOf(listOf<JSONObject>()) }
             var creatorAppeals by remember { mutableStateOf(listOf<JSONObject>()) }
+            var creatorAudit by remember { mutableStateOf(listOf<JSONObject>()) }
             var creatorStats by remember { mutableStateOf<JSONObject?>(null) }
             var creatorMessage by remember { mutableStateOf("") }
             var showReportForm by remember { mutableStateOf(false) }
@@ -220,6 +221,9 @@ class MainActivity:ComponentActivity() {
                                         val appeals=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/appeals?status=open","GET",token=accountToken)}
                                         val appealArray=appeals.optJSONArray("appeals")
                                         creatorAppeals=if(appealArray==null) emptyList() else (0 until appealArray.length()).mapNotNull{appealArray.optJSONObject(it)}
+                                        val audit=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/audit","GET",token=accountToken)}
+                                        val auditArray=audit.optJSONArray("events")
+                                        creatorAudit=if(auditArray==null) emptyList() else (0 until auditArray.length()).mapNotNull{auditArray.optJSONObject(it)}
                                         creatorMessage="Creator dashboard loaded."
                                     } else log(cmd,"This account does not have verified Creator access.")
                                 } catch(e:Exception) { log(cmd,e.message ?: "Could not open Creator dashboard.") }
@@ -871,6 +875,32 @@ class MainActivity:ComponentActivity() {
                                 TextButton(onClick={showCreatorDashboard=false}) { Text("CLOSE",color=blue) }
                             }
                             Text("OVERVIEW",color=blue,fontSize=11.sp)
+                            Text("SECURITY & AUDIT LOG",color=blue,fontSize=11.sp)
+                            Text("Recent account and moderation events. Raw IP addresses are not displayed.",color=muted,fontSize=11.sp)
+                            TextButton(onClick={
+                                if(accountBusy) return@TextButton
+                                accountBusy=true
+                                scope.launch {
+                                    try {
+                                        val result=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/audit","GET",token=accountToken)}
+                                        val array=result.optJSONArray("events")
+                                        creatorAudit=if(array==null) emptyList() else (0 until array.length()).mapNotNull{array.optJSONObject(it)}
+                                        creatorMessage="Audit log refreshed."
+                                    } catch(e:Exception) { creatorMessage=e.message ?: "Could not load audit log." }
+                                    finally { accountBusy=false }
+                                }
+                            }) { Text("REFRESH AUDIT LOG",color=blue) }
+                            if(creatorAudit.isEmpty()) Text("No audit events returned.",color=muted,fontSize=12.sp)
+                            creatorAudit.take(20).forEach { event ->
+                                Column(Modifier.fillMaxWidth().background(panel,RoundedCornerShape(8.dp)).padding(9.dp),verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                                    Text(event.optString("action"),color=Color.White,fontSize=12.sp)
+                                    Text(event.optString("target_type")+" • "+event.optString("target_id"),color=muted,fontSize=10.sp)
+                                    Text("Time: "+event.optString("created_at"),color=muted,fontSize=10.sp)
+                                    val details=event.optString("details_json")
+                                    if(details.isNotBlank() && details!="{}") Text(details.take(240),color=muted,fontSize=10.sp)
+                                }
+                            }
+                            HorizontalDivider(color=Color(0xFF23344A))
                             Text("Total users: "+(creatorStats?.optInt("users")?.toString() ?: "—")+"   Active: "+(creatorStats?.optInt("active")?.toString() ?: "—")+"   Banned: "+(creatorStats?.optInt("banned")?.toString() ?: "—"),color=Color.White,fontSize=13.sp)
                             HorizontalDivider(color=Color(0xFF23344A))
                             HorizontalDivider(color=Color(0xFF23344A))
@@ -1088,6 +1118,9 @@ class MainActivity:ComponentActivity() {
                                                 val appeals=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/appeals?status=open","GET",token=accountToken)}
                                                 val appealArray=appeals.optJSONArray("appeals")
                                                 creatorAppeals=if(appealArray==null) emptyList() else (0 until appealArray.length()).mapNotNull{appealArray.optJSONObject(it)}
+                                                val audit=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/audit","GET",token=accountToken)}
+                                                val auditArray=audit.optJSONArray("events")
+                                                creatorAudit=if(auditArray==null) emptyList() else (0 until auditArray.length()).mapNotNull{auditArray.optJSONObject(it)}
                                                 creatorMessage="Creator data loaded."
                                             } catch(e:Exception) { creatorMessage=e.message ?: "Could not load Creator data." }
                                             finally { accountBusy=false }
