@@ -150,6 +150,7 @@ mod tests {
             ("/search apps \"Draxzix Player\"", vec!["/search", "apps", "Draxzix Player"]),
             ("/sort apps stars", vec!["/sort", "apps", "stars"]),
             ("/add app \"Draxzix-Player\"", vec!["/add", "app", "Draxzix-Player"]),
+            ("/add repo \"ExampleRepo\" from \"Creator\"", vec!["/add", "repo", "ExampleRepo", "from", "Creator"]),
             ("/open repo \"Draxzix-Player\"", vec!["/open", "repo", "Draxzix-Player"]),
             ("/project refresh \"Draxzix-Player\"", vec!["/project", "refresh", "Draxzix-Player"]),
             ("/remove app \"Draxzix-Player\"", vec!["/remove", "app", "Draxzix-Player"]),
