@@ -37,6 +37,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -88,6 +90,7 @@ class MainActivity:ComponentActivity() {
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
         val prefs=getSharedPreferences("fed_minal",MODE_PRIVATE)
+        val securePrefs=EncryptedSharedPreferences.create(this,"fed_minal_secure",MasterKey.Builder(this).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM)
         val savedDownloads=readDownloads(prefs.getString("downloads","[]")!!)
         val interruptedCount=savedDownloads.count{it.status=="Queued"||it.status=="Downloading"}
         if(interruptedCount>0) {
@@ -112,7 +115,7 @@ class MainActivity:ComponentActivity() {
             var accountBaseUrl by remember { mutableStateOf(prefs.getString("account_api_url","") ?: "") }
             var accountUsername by remember { mutableStateOf("") }
             var accountPassword by remember { mutableStateOf("") }
-            var accountToken by remember { mutableStateOf(prefs.getString("account_token","") ?: "") }
+            var accountToken by remember { mutableStateOf(securePrefs.getString("account_token","") ?: "") }
             var accountInfo by remember { mutableStateOf<JSONObject?>(null) }
             var accountMessage by remember { mutableStateOf("Configure the deployed backend URL to use online accounts.") }
             var accountBusy by remember { mutableStateOf(false) }
@@ -852,7 +855,7 @@ class MainActivity:ComponentActivity() {
                                                 }
                                                 accountToken=response.optString("token")
                                                 if(accountToken.isBlank()) throw IllegalStateException("The server did not return a session.")
-                                                prefs.edit().putString("account_token",accountToken).apply()
+                                                securePrefs.edit().putString("account_token",accountToken).apply()
                                                 accountInfo=response.optJSONObject("user")
                                                 accountPassword=""
                                                 accountMessage="Signed in successfully."
@@ -903,7 +906,7 @@ class MainActivity:ComponentActivity() {
                                         catch(_:Exception) { }
                                         accountToken=""
                                         accountInfo=null
-                                        prefs.edit().remove("account_token").apply()
+                                        securePrefs.edit().remove("account_token").apply()
                                         accountMessage="Signed out on this device."
                                         accountBusy=false
                                     }
