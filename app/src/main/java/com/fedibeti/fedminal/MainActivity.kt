@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -107,6 +108,14 @@ class MainActivity:ComponentActivity() {
             var busy by remember { mutableStateOf(false) }
             var selectedProject by remember { mutableStateOf<Project?>(null) }
             var showSettings by remember { mutableStateOf(false) }
+            var showAccount by remember { mutableStateOf(false) }
+            var accountBaseUrl by remember { mutableStateOf(prefs.getString("account_api_url","") ?: "") }
+            var accountUsername by remember { mutableStateOf("") }
+            var accountPassword by remember { mutableStateOf("") }
+            var accountToken by remember { mutableStateOf(prefs.getString("account_token","") ?: "") }
+            var accountInfo by remember { mutableStateOf<JSONObject?>(null) }
+            var accountMessage by remember { mutableStateOf("Configure the deployed backend URL to use online accounts.") }
+            var accountBusy by remember { mutableStateOf(false) }
             var projectReleaseText by remember { mutableStateOf("Release information has not been loaded yet.") }
             var loadingProjectReleases by remember { mutableStateOf(false) }
             var lines by remember { mutableStateOf(listOf("FED-MINAL terminal ready.","Connected account: FEDIBETI",if(RustTerminal.available) "Rust terminal parser: loaded." else "Rust native parser unavailable; Kotlin compatibility mode active.")+(if(interruptedCount>0) listOf(interruptedCount.toString()+" interrupted download record(s) marked Failed after restart. Check the selected folder for any incomplete file.") else emptyList())+listOf("Type /help to see commands.")) }
@@ -779,6 +788,10 @@ class MainActivity:ComponentActivity() {
                                 Spacer(Modifier.weight(1f))
                                 TextButton(onClick={showSettings=false}) { Text("CLOSE",color=blue) }
                             }
+                            Text("ACCOUNT",color=blue,fontSize=11.sp)
+                            Text("FED-MINAL online account. Registration uses a username and password; no email is collected.",color=muted,fontSize=13.sp)
+                            Button(onClick={showAccount=true},modifier=Modifier.fillMaxWidth()) { Text("OPEN ACCOUNT PANEL") }
+                            HorizontalDivider(color=Color(0xFF23344A))
                             Text("DOWNLOADS",color=blue,fontSize=11.sp)
                             Text("Choose where downloaded APK files are saved.",color=muted,fontSize=13.sp)
                             Text("Current folder: "+if(downloadFolderUri.isNullOrBlank()) "Not selected" else "A folder is selected",color=Color.White,fontSize=12.sp)
@@ -798,6 +811,107 @@ class MainActivity:ComponentActivity() {
                             HorizontalDivider(color=Color(0xFF23344A))
                             Text("FED-MINAL • v0.2.0 in development",color=Color.White,fontSize=13.sp)
                             Text("Created by FEDIBETI. Public GitHub repositories only.",color=muted,fontSize=11.sp)
+                        }
+                    }
+                }
+                if(showAccount) {
+                    Dialog(onDismissRequest={showAccount=false},properties=DialogProperties(usePlatformDefaultWidth=false)) {
+                        Column(Modifier.fillMaxSize().padding(14.dp).background(bg,RoundedCornerShape(20.dp)).verticalScroll(rememberScrollState()).padding(22.dp),verticalArrangement=Arrangement.spacedBy(13.dp)) {
+                            Row(verticalAlignment=Alignment.CenterVertically) {
+                                Text("FED-MINAL ACCOUNT",color=Color.White,fontSize=20.sp,fontFamily=FontFamily.Monospace)
+                                Spacer(Modifier.weight(1f))
+                                TextButton(onClick={showAccount=false}) { Text("CLOSE",color=blue) }
+                            }
+                            Text("BACKEND URL",color=blue,fontSize=11.sp)
+                            OutlinedTextField(value=accountBaseUrl,onValueChange={accountBaseUrl=it},modifier=Modifier.fillMaxWidth(),singleLine=true,placeholder={Text("https://your-worker.workers.dev")},label={Text("API base URL")})
+                            OutlinedButton(onClick={
+                                val clean=accountBaseUrl.trim().trimEnd('/')
+                                val uri=runCatching { Uri.parse(clean) }.getOrNull()
+                                if(uri==null || !uri.scheme.equals("https",true) || uri.host.isNullOrBlank() || uri.userInfo!=null || !uri.path.isNullOrBlank() && uri.path!="/") {
+                                    accountMessage="Enter a valid HTTPS backend URL."
+                                } else {
+                                    accountBaseUrl=clean
+                                    prefs.edit().putString("account_api_url",clean).apply()
+                                    accountMessage="Backend URL saved on this device."
+                                }
+                            },modifier=Modifier.fillMaxWidth()) { Text("SAVE BACKEND URL") }
+                            HorizontalDivider(color=Color(0xFF23344A))
+                            if(accountToken.isBlank()) {
+                                Text("SIGN IN OR REGISTER",color=blue,fontSize=11.sp)
+                                OutlinedTextField(value=accountUsername,onValueChange={accountUsername=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Username")},placeholder={Text("3–24 letters, numbers or _")})
+                                OutlinedTextField(value=accountPassword,onValueChange={accountPassword=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Password")},visualTransformation=PasswordVisualTransformation())
+                                Text("Password policy: 12–128 characters. Keep it private.",color=muted,fontSize=11.sp)
+                                Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                                    Button(onClick={
+                                        if(accountBusy) return@Button
+                                        accountBusy=true
+                                        scope.launch {
+                                            try {
+                                                val response=withContext(Dispatchers.IO) {
+                                                    accountRequest(accountBaseUrl,"/auth/login","POST",JSONObject().put("username",accountUsername).put("password",accountPassword))
+                                                }
+                                                accountToken=response.optString("token")
+                                                if(accountToken.isBlank()) throw IllegalStateException("The server did not return a session.")
+                                                prefs.edit().putString("account_token",accountToken).apply()
+                                                accountInfo=response.optJSONObject("user")
+                                                accountPassword=""
+                                                accountMessage="Signed in successfully."
+                                            } catch(e:Exception) { accountMessage=e.message ?: "Sign-in failed." }
+                                            finally { accountBusy=false }
+                                        }
+                                    },enabled=!accountBusy,modifier=Modifier.weight(1f)) { Text("LOG IN") }
+                                    OutlinedButton(onClick={
+                                        if(accountBusy) return@OutlinedButton
+                                        accountBusy=true
+                                        scope.launch {
+                                            try {
+                                                val response=withContext(Dispatchers.IO) {
+                                                    accountRequest(accountBaseUrl,"/auth/register","POST",JSONObject().put("username",accountUsername).put("password",accountPassword))
+                                                }
+                                                accountToken=response.optString("token")
+                                                if(accountToken.isBlank()) throw IllegalStateException("The server did not return a session.")
+                                                prefs.edit().putString("account_token",accountToken).apply()
+                                                accountInfo=response.optJSONObject("user")
+                                                accountPassword=""
+                                                accountMessage="Account created and signed in."
+                                            } catch(e:Exception) { accountMessage=e.message ?: "Registration failed." }
+                                            finally { accountBusy=false }
+                                        }
+                                    },enabled=!accountBusy,modifier=Modifier.weight(1f)) { Text("REGISTER") }
+                                }
+                            } else {
+                                Text("SIGNED-IN ACCOUNT",color=blue,fontSize=11.sp)
+                                Text("Username: "+(accountInfo?.optString("username")?.takeIf{!it.isNullOrBlank()} ?: "Refresh to load"),color=Color.White,fontSize=14.sp)
+                                Text("Role: "+(accountInfo?.optString("role")?.takeIf{!it.isNullOrBlank()} ?: "Unknown"),color=muted,fontSize=12.sp)
+                                Text("Status: "+(accountInfo?.optString("status")?.takeIf{!it.isNullOrBlank()} ?: "Unknown"),color=muted,fontSize=12.sp)
+                                Button(onClick={
+                                    if(accountBusy) return@Button
+                                    accountBusy=true
+                                    scope.launch {
+                                        try {
+                                            accountInfo=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/account","GET",token=accountToken)}
+                                            accountMessage="Account information refreshed."
+                                        } catch(e:Exception) { accountMessage=e.message ?: "Could not load account." }
+                                        finally { accountBusy=false }
+                                    }
+                                },enabled=!accountBusy,modifier=Modifier.fillMaxWidth()) { Text("REFRESH ACCOUNT") }
+                                OutlinedButton(onClick={
+                                    if(accountBusy) return@OutlinedButton
+                                    accountBusy=true
+                                    scope.launch {
+                                        try { withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/auth/logout","POST",token=accountToken)} }
+                                        catch(_:Exception) { }
+                                        accountToken=""
+                                        accountInfo=null
+                                        prefs.edit().remove("account_token").apply()
+                                        accountMessage="Signed out on this device."
+                                        accountBusy=false
+                                    }
+                                },enabled=!accountBusy,modifier=Modifier.fillMaxWidth()) { Text("LOG OUT") }
+                            }
+                            if(accountBusy) LinearProgressIndicator(modifier=Modifier.fillMaxWidth(),color=blue)
+                            Text(accountMessage,color=muted,fontSize=12.sp)
+                            Text("Online accounts are unavailable until the FED-MINAL backend is deployed and its HTTPS URL is configured here.",color=muted,fontSize=11.sp)
                         }
                     }
                 }
