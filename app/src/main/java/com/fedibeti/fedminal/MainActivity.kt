@@ -964,6 +964,36 @@ class MainActivity:ComponentActivity() {
     }
 }
 
+private fun accountRequest(base:String,path:String,method:String,body:JSONObject?=null,token:String?=null):JSONObject {
+    val clean=base.trim().trimEnd('/')
+    val uri=Uri.parse(clean)
+    if(!uri.scheme.equals("https",true) || uri.host.isNullOrBlank() || uri.userInfo!=null || !uri.query.isNullOrBlank() || !uri.fragment.isNullOrBlank() || (!uri.path.isNullOrBlank() && uri.path!="/")) {
+        throw IllegalStateException("Set a valid HTTPS backend URL in Settings → Account.")
+    }
+    var connection:HttpURLConnection?=null
+    return try {
+        connection=(URL(clean+path).openConnection() as HttpURLConnection).apply {
+            requestMethod=method
+            connectTimeout=15000
+            readTimeout=20000
+            setRequestProperty("Accept","application/json")
+            setRequestProperty("User-Agent","FED-MINAL-Android")
+            if(!token.isNullOrBlank()) setRequestProperty("Authorization","Bearer "+token)
+            if(body!=null) {
+                doOutput=true
+                setRequestProperty("Content-Type","application/json; charset=utf-8")
+            }
+        }
+        if(body!=null) connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+        val code=connection.responseCode
+        val stream=if(code in 200..299) connection.inputStream else connection.errorStream
+        val raw=stream?.bufferedReader()?.use{it.readText()}.orEmpty()
+        val result=runCatching { JSONObject(raw) }.getOrElse { JSONObject() }
+        if(code !in 200..299) throw IllegalStateException(result.optString("error").ifBlank{"Backend returned HTTP "+code+"."})
+        result
+    } finally { connection?.disconnect() }
+}
+
 private fun isSafeGitHubAssetUrl(raw:String):Boolean = try {
     val uri=Uri.parse(raw)
     uri.scheme.equals("https",true) && uri.host.equals("github.com",true)
