@@ -557,7 +557,7 @@ class MainActivity:ComponentActivity() {
                         val fromIndex=rawTarget.lastIndexOf(" from ")
                         val version=(if(fromIndex>=0) rawTarget.substring(0,fromIndex) else rawTarget).trim().removeSurrounding("\"").removeSurrounding("'")
                         val targetRepo=if(fromIndex>=0) rawTarget.substring(fromIndex+6).trim().removeSurrounding("\"").removeSurrounding("'") else ""
-                        val fullName=if(targetRepo.isBlank()) OWNER+"/"+REPOSITORY else projects.firstOrNull{it.name.equals(targetRepo,true)||it.fullName.equals(targetRepo,true)}?.fullName
+                        val fullName=resolveRepositoryTarget(if(targetRepo.isBlank()) "" else targetRepo,projects)
                         if(fullName==null) log(cmd,"Project not found. Add it first with /add app.")
                         else if(version.isBlank()) log(cmd,"Usage: /open release \"latest\" [from \"Repository-Name\"]")
                         else launchLookup(cmd) {
@@ -587,7 +587,7 @@ class MainActivity:ComponentActivity() {
                         val fromIndex=rawTarget.lastIndexOf(" from ")
                         val version=(if(fromIndex>=0) rawTarget.substring(0,fromIndex) else rawTarget).trim().removeSurrounding("\"").removeSurrounding("'")
                         val targetRepo=if(fromIndex>=0) rawTarget.substring(fromIndex+6).trim().removeSurrounding("\"").removeSurrounding("'") else ""
-                        val fullName=if(targetRepo.isBlank()) OWNER+"/"+REPOSITORY else projects.firstOrNull{it.name.equals(targetRepo,true)||it.fullName.equals(targetRepo,true)}?.fullName
+                        val fullName=resolveRepositoryTarget(if(targetRepo.isBlank()) "" else targetRepo,projects)
                         if(fullName==null) log(cmd,"Project not found. Add it first with /add app.")
                         else if(version.isBlank()) log(cmd,"Usage: /copy release \"latest\" [from \"Repository-Name\"]")
                         else {
@@ -622,7 +622,7 @@ class MainActivity:ComponentActivity() {
                         val fromIndex=rawTarget.lastIndexOf(" from ")
                         val version=(if(fromIndex>=0) rawTarget.substring(0,fromIndex) else rawTarget).trim().removeSurrounding("\"").removeSurrounding("'")
                         val targetRepo=if(fromIndex>=0) rawTarget.substring(fromIndex+6).trim().removeSurrounding("\"").removeSurrounding("'") else ""
-                        val fullName=if(targetRepo.isBlank()) OWNER+"/"+REPOSITORY else projects.firstOrNull{it.name.equals(targetRepo,true)||it.fullName.equals(targetRepo,true)}?.fullName
+                        val fullName=resolveRepositoryTarget(if(targetRepo.isBlank()) "" else targetRepo,projects)
                         if(fullName==null) log(cmd,"Project not found. Add it first with /add app.")
                         else if(version.isBlank()) log(cmd,"Usage: /download version \"latest\" [from \"Repository-Name\"]")
                         else if(downloadFolderUri.isNullOrBlank()) log(cmd,"No download folder selected. Use /download folder first.")
