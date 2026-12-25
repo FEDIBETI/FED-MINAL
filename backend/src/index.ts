@@ -5,6 +5,7 @@ export interface Env {
   GITHUB_CLIENT_ID: string;
   GITHUB_CLIENT_SECRET: string;
   GITHUB_OAUTH_REDIRECT_URI: string;
+  CREATOR_GITHUB_ID: string;
   APP_ORIGIN?: string;
 }
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
@@ -62,6 +63,79 @@ async function handler(req:Request,env:Env):Promise<Response> {
   if(path==="/account" && req.method==="GET") {
     const user=await sessionUser(req,env); if(!user) return json({error:"Unauthorized"},401);
     return json({id:user.id,username:user.username,role:user.role,status:user.status});
+  }
+  if(path==="/auth/github/start" && req.method==="GET") {
+    if(!env.GITHUB_CLIENT_ID || !env.GITHUB_OAUTH_REDIRECT_URI) return json({error:"GitHub OAuth is not configured."},503);
+    const mode=url.searchParams.get("mode")==="link"?"link":"login";
+    const linkedUser=mode==="link"?await sessionUser(req,env):null;
+    if(mode==="link" && !linkedUser) return json({error:"Sign in before linking GitHub."},401);
+    const state=b64(bytes(32)), verifier=b64(bytes(32)), stateHash=await digest(state), created=now();
+    await env.DB.prepare("INSERT INTO github_oauth_states(state_hash,verifier,intent,user_id,created_at,expires_at) VALUES(?,?,?,?,?,?)").bind(stateHash,verifier,mode,linkedUser?.id||null,created,created+600).run();
+    const challenge=await digest(verifier);
+    const authorize=new URL("https://github.com/login/oauth/authorize");
+    authorize.searchParams.set("client_id",env.GITHUB_CLIENT_ID);
+    authorize.searchParams.set("redirect_uri",env.GITHUB_OAUTH_REDIRECT_URI);
+    authorize.searchParams.set("scope","read:user");
+    authorize.searchParams.set("state",state);
+    authorize.searchParams.set("code_challenge",challenge);
+    authorize.searchParams.set("code_challenge_method","S256");
+    return json({authorizationUrl:authorize.toString(),expiresIn:600});
+  }
+  if(path==="/auth/github/callback" && req.method==="GET") {
+    const code=url.searchParams.get("code")||"", state=url.searchParams.get("state")||"";
+    if(!code || !state) return json({error:"GitHub authorization was not completed."},400);
+    const oauthState=await env.DB.prepare("DELETE FROM github_oauth_states WHERE state_hash=? AND expires_at>? RETURNING verifier,intent,user_id").bind(await digest(state),now()).first<any>();
+    if(!oauthState) return json({error:"OAuth state is invalid, expired, or already used. Start again."},400);
+    if(!env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET || !env.GITHUB_OAUTH_REDIRECT_URI) return json({error:"GitHub OAuth is not configured."},503);
+    const tokenResponse=await fetch("https://github.com/login/oauth/access_token",{
+      method:"POST",headers:{"accept":"application/json","content-type":"application/json"},
+      body:JSON.stringify({client_id:env.GITHUB_CLIENT_ID,client_secret:env.GITHUB_CLIENT_SECRET,code,redirect_uri:env.GITHUB_OAUTH_REDIRECT_URI,code_verifier:oauthState.verifier})
+    });
+    const tokenData=await tokenResponse.json<any>().catch(()=>null);
+    if(!tokenResponse.ok || !tokenData?.access_token) return json({error:"GitHub token exchange failed."},401);
+    const profileResponse=await fetch("https://api.github.com/user",{
+      headers:{authorization:"Bearer "+tokenData.access_token,accept:"application/vnd.github+json","user-agent":"FED-MINAL"}
+    });
+    const profile=await profileResponse.json<any>().catch(()=>null);
+    if(!profileResponse.ok || !profile?.id || !profile?.login) return json({error:"Could not verify the GitHub account."},401);
+    const githubId=String(profile.id), githubLogin=String(profile.login);
+    let user:any=null;
+    if(oauthState.intent==="link") {
+      user=await env.DB.prepare("SELECT id,username,role,status,password_hash FROM users WHERE id=?").bind(oauthState.user_id).first<any>();
+      if(!user || user.status!=="active") return json({error:"The account to link is unavailable."},401);
+      const owner=await env.DB.prepare("SELECT id FROM users WHERE github_id=?").bind(githubId).first<any>();
+      if(owner && owner.id!==user.id) return json({error:"This GitHub account is already linked to another FED-MINAL account."},409);
+      const role=env.CREATOR_GITHUB_ID && githubId===env.CREATOR_GITHUB_ID?"creator":user.role;
+      await env.DB.prepare("UPDATE users SET github_id=?,github_login=?,role=?,updated_at=? WHERE id=?").bind(githubId,githubLogin,role,now(),user.id).run();
+      await audit(env,user.id,"account.github.link","user",user.id,{githubLogin});
+    } else {
+      user=await env.DB.prepare("SELECT id,username,role,status FROM users WHERE github_id=?").bind(githubId).first<any>();
+      if(!user) {
+        const username="gh_"+githubId;
+        const userId=id(), t=now(), role=env.CREATOR_GITHUB_ID && githubId===env.CREATOR_GITHUB_ID?"creator":"user";
+        await env.DB.prepare("INSERT INTO users(id,username,username_key,github_id,github_login,role,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)").bind(userId,username,username.toLowerCase(),githubId,githubLogin,role,t,t).run();
+        user={id:userId,username,role,status:"active"};
+        await audit(env,userId,"account.github.register","user",userId,{githubLogin});
+      } else if(user.status!=="active") {
+        return json({error:"This FED-MINAL account is unavailable."},403);
+      } else if(env.CREATOR_GITHUB_ID && githubId===env.CREATOR_GITHUB_ID && user.role!=="creator") {
+        await env.DB.prepare("UPDATE users SET role='creator',updated_at=? WHERE id=?").bind(now(),user.id).run();
+        user.role="creator";
+      }
+    }
+    if(!user || user.status!=="active") return json({error:"Account unavailable."},403);
+    const session=await createSession(env,user.id);
+    await audit(env,user.id,oauthState.intent==="link"?"account.github.link_session":"session.github.login","user",user.id,{githubLogin});
+    return new Response(session.body,{status:session.status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff"}});
+  }
+  if(path==="/auth/github/unlink" && req.method==="POST") {
+    const user=await sessionUser(req,env); if(!user) return json({error:"Unauthorized"},401);
+    const account=await env.DB.prepare("SELECT password_hash,github_id FROM users WHERE id=?").bind(user.id).first<any>();
+    if(!account?.github_id) return json({ok:true,linked:false});
+    if(!account.password_hash) return json({error:"Add a password before unlinking GitHub so you do not lose access."},409);
+    await env.DB.prepare("UPDATE users SET github_id=NULL,github_login=NULL,updated_at=? WHERE id=?").bind(now(),user.id).run();
+    await audit(env,user.id,"account.github.unlink","user",user.id);
+    return json({ok:true,linked:false});
   }
   if(path.startsWith("/creator/") && req.method==="GET") {
     const actor=await sessionUser(req,env); if(!actor || actor.role!=="creator") return json({error:"Forbidden"},403);
