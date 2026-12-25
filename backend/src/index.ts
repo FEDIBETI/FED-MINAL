@@ -64,7 +64,8 @@ async function handler(req:Request,env:Env):Promise<Response> {
     "/auth/register":{limit:5,scope:"register"},
     "/auth/login":{limit:10,scope:"login"},
     "/auth/github/start":{limit:10,scope:"github-start"},
-    "/auth/github/callback":{limit:20,scope:"github-callback"}
+    "/auth/github/callback":{limit:20,scope:"github-callback"},
+    "/reports":{limit:5,scope:"reports"}
   };
   const rate=rateConfig[path];
   if(rate && (req.method==="POST" || ((path==="/auth/github/start" || path==="/auth/github/callback") && req.method==="GET"))) {
@@ -168,6 +169,20 @@ async function handler(req:Request,env:Env):Promise<Response> {
     await audit(env,user.id,"account.github.unlink","user",user.id);
     return json({ok:true,linked:false});
   }
+  if(path==="/reports" && req.method==="POST") {
+    const reporter=await sessionUser(req,env); if(!reporter) return json({error:"Sign in to submit a report."},401);
+    const body=await req.json<any>().catch(()=>null); if(!body) return json({error:"Invalid JSON"},400);
+    const target=String(body.targetUserId||"").trim();
+    const category=String(body.category||"").trim();
+    const description=String(body.description||"").trim().slice(0,2000);
+    if(!target || target===reporter.id || !["harassment","spam","impersonation","security","other"].includes(category) || description.length<20) return json({error:"Choose a valid report category and provide at least 20 characters of detail. You cannot report your own account."},400);
+    const exists=await env.DB.prepare("SELECT id FROM users WHERE id=?").bind(target).first<any>();
+    if(!exists) return json({error:"The reported account was not found."},404);
+    const reportId=id(), t=now();
+    await env.DB.prepare("INSERT INTO user_reports(id,reporter_user_id,target_user_id,category,description,created_at,updated_at) VALUES(?,?,?,?,?,?,?)").bind(reportId,reporter.id,target,category,description,t,t).run();
+    await audit(env,reporter.id,"report.created","report",reportId,{category});
+    return json({ok:true,reportId},201);
+  }
   if(path.startsWith("/creator/") && req.method==="GET") {
     const actor=await sessionUser(req,env); if(!actor || actor.role!=="creator") return json({error:"Forbidden"},403);
     if(path==="/creator/overview") {
@@ -181,6 +196,14 @@ async function handler(req:Request,env:Env):Promise<Response> {
       const rows=await env.DB.prepare("SELECT id,username,role,status,created_at,github_login FROM users WHERE username LIKE ? ORDER BY created_at DESC LIMIT 100").bind("%"+q+"%").all();
       return json({users:rows.results});
     }
+    if(path==="/creator/reports") {
+      const status=(url.searchParams.get("status")||"open").slice(0,16);
+      if(!["open","reviewing","resolved","dismissed","all"].includes(status)) return json({error:"Invalid report status."},400);
+      const rows=status==="all"
+        ? await env.DB.prepare("SELECT r.id,r.category,r.description,r.status,r.created_at,r.updated_at,reporter.username AS reporter_username,target.username AS target_username FROM user_reports r JOIN users reporter ON reporter.id=r.reporter_user_id JOIN users target ON target.id=r.target_user_id ORDER BY r.created_at DESC LIMIT 100").all()
+        : await env.DB.prepare("SELECT r.id,r.category,r.description,r.status,r.created_at,r.updated_at,reporter.username AS reporter_username,target.username AS target_username FROM user_reports r JOIN users reporter ON reporter.id=r.reporter_user_id JOIN users target ON target.id=r.target_user_id WHERE r.status=? ORDER BY r.created_at DESC LIMIT 100").bind(status).all();
+      return json({reports:rows.results});
+    }
     if(path==="/creator/audit") {
       const rows=await env.DB.prepare("SELECT action,target_type,target_id,details_json,created_at FROM audit_logs ORDER BY created_at DESC LIMIT 100").all();
       return json({events:rows.results});
@@ -189,6 +212,15 @@ async function handler(req:Request,env:Env):Promise<Response> {
   if(path.startsWith("/creator/") && req.method==="POST") {
     const actor=await sessionUser(req,env); if(!actor || actor.role!=="creator") return json({error:"Forbidden"},403);
     const body=await req.json<any>().catch(()=>null); if(!body) return json({error:"Invalid JSON"},400);
+    if(path==="/creator/report/review") {
+      const reportId=String(body.reportId||"").trim(), status=String(body.status||"").trim(), note=String(body.note||"").trim().slice(0,1000);
+      if(!reportId || !["reviewing","resolved","dismissed"].includes(status)) return json({error:"A report ID and valid review status are required."},400);
+      const report=await env.DB.prepare("SELECT id FROM user_reports WHERE id=?").bind(reportId).first<any>();
+      if(!report) return json({error:"Report not found."},404);
+      await env.DB.prepare("UPDATE user_reports SET status=?,reviewer_user_id=?,review_note=?,updated_at=? WHERE id=?").bind(status,actor.id,note,now(),reportId).run();
+      await audit(env,actor.id,"report."+status,"report",reportId,{note});
+      return json({ok:true});
+    }
     if(path==="/creator/user/status") {
       const target=String(body.userId||""), status=String(body.status||""), reason=String(body.reason||"").trim().slice(0,500);
       if(!target||!["active","suspended","banned"].includes(status)||!reason) return json({error:"A target, valid status and reason are required."},400);
