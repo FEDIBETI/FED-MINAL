@@ -275,11 +275,11 @@ class MainActivity:ComponentActivity() {
                     cmd.startsWith("/add repo ",true)->{
                         val rawTarget=cmd.substringAfter("/add repo ").trim()
                         val fromIndex=rawTarget.lastIndexOf(" from ")
-                        val repoName=(if(fromIndex>=0) rawTarget.substring(0,fromIndex) else rawTarget).trim().removeSurrounding("\\"").removeSurrounding("'")
-                        val creator=(if(fromIndex>=0) rawTarget.substring(fromIndex+6) else "").trim().removeSurrounding("\\"").removeSurrounding("'")
+                        val repoName=(if(fromIndex>=0) rawTarget.substring(0,fromIndex) else rawTarget).trim().removeSurrounding("\"").removeSurrounding("'")
+                        val creator=(if(fromIndex>=0) rawTarget.substring(fromIndex+6) else "").trim().removeSurrounding("\"").removeSurrounding("'")
                         val reference=if(repoName.contains("/") && creator.isBlank()) repoName else (creator.ifBlank{OWNER})+"/"+repoName
                         when {
-                            repoName.isBlank() -> log(cmd,"Usage: /add repo \\"Repository-Name\\" [from \\"Creator\\"]")
+                            repoName.isBlank() -> log(cmd,"Usage: /add repo \"Repository-Name\" [from \"Creator\"]")
                             reference.split("/").size!=2 -> log(cmd,"Use a repository name and optional creator, or a single owner/repository reference.")
                             reference.substringAfter("/").lowercase() in excluded -> log(cmd,"That repository is excluded from FED-MINAL.")
                             else -> {
