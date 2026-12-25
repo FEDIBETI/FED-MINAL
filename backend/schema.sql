@@ -59,6 +59,8 @@ CREATE INDEX IF NOT EXISTS audit_created_idx ON audit_logs(created_at);
 CREATE TABLE IF NOT EXISTS github_oauth_states (
   state_hash TEXT PRIMARY KEY,
   verifier TEXT NOT NULL,
+  intent TEXT NOT NULL DEFAULT 'login' CHECK (intent IN ('login','link')),
+  user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
   created_at INTEGER NOT NULL,
   expires_at INTEGER NOT NULL
 );
