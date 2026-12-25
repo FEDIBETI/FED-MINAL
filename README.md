@@ -47,7 +47,7 @@ The catalogue remains opt-in: search results do **not** automatically add projec
 ```text
 /help
 /search repo "ExampleRepo"
- /search repo "ExampleRepo" from "Creator"
+/search repo "ExampleRepo" from "Creator"
 /search repos "Minecraft"
 /search repos from "Creator"
 /search user "Creator"
@@ -66,7 +66,6 @@ The catalogue remains opt-in: search results do **not** automatically add projec
 /downloads
 ```
 
-Remove the leading space before the second `/search repo` line when entering it; it is shown as a separate example only.
 
 ## GitHub account compatibility
 
