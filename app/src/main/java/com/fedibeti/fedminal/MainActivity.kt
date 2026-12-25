@@ -935,8 +935,8 @@ private fun resolveRepositoryTarget(target:String,projects:List<Project>):String
     val raw=target.trim()
     if(raw.isBlank()) return OWNER+"/"+REPOSITORY
     val fromIndex=raw.lastIndexOf(" from ")
-    val name=(if(fromIndex>=0) raw.substring(0,fromIndex) else raw).trim().trim('"','\\'')
-    val creator=(if(fromIndex>=0) raw.substring(fromIndex+6) else "").trim().trim('"','\\'')
+    val name=(if(fromIndex>=0) raw.substring(0,fromIndex) else raw).trim().removeSurrounding("\\\"").removeSurrounding("'")
+    val creator=(if(fromIndex>=0) raw.substring(fromIndex+6) else "").trim().removeSurrounding("\\\"").removeSurrounding("'")
     if(name.isBlank() && creator.isNotBlank()) return null
     val reference=when {
         creator.isNotBlank() -> creator+"/"+name
