@@ -190,6 +190,34 @@ class MainActivity:ComponentActivity() {
                 }
                 when {
                     cmd.equals("/settings",true)->{ showSettings=true; log(cmd,"Opening Settings. You can also use the SETTINGS button in the top bar.") }
+                    cmd.equals("/creator",true)->{
+                        if(accountToken.isBlank() || accountBaseUrl.isBlank()) log(cmd,"Sign in to your FED-MINAL account and configure the backend URL first.")
+                        else {
+                            accountBusy=true
+                            scope.launch {
+                                try {
+                                    val account=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/account","GET",token=accountToken)}
+                                    accountInfo=account
+                                    if(account.optString("role")=="creator") {
+                                        showAccount=true
+                                        showCreatorDashboard=true
+                                        creatorStats=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/overview","GET",token=accountToken)}
+                                        val users=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/users","GET",token=accountToken)}
+                                        val userArray=users.optJSONArray("users")
+                                        creatorUsers=if(userArray==null) emptyList() else (0 until userArray.length()).mapNotNull{userArray.optJSONObject(it)}
+                                        val reports=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/reports?status=open","GET",token=accountToken)}
+                                        val reportArray=reports.optJSONArray("reports")
+                                        creatorReports=if(reportArray==null) emptyList() else (0 until reportArray.length()).mapNotNull{reportArray.optJSONObject(it)}
+                                        val appeals=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/appeals?status=open","GET",token=accountToken)}
+                                        val appealArray=appeals.optJSONArray("appeals")
+                                        creatorAppeals=if(appealArray==null) emptyList() else (0 until appealArray.length()).mapNotNull{appealArray.optJSONObject(it)}
+                                        creatorMessage="Creator dashboard loaded."
+                                    } else log(cmd,"This account does not have verified Creator access.")
+                                } catch(e:Exception) { log(cmd,e.message ?: "Could not open Creator dashboard.") }
+                                finally { accountBusy=false }
+                            }
+                        }
+                    }
                     cmd.equals("/help",true)->log(cmd,"Commands:\n/help\n/settings\n/list apps\n/search apps \"query\"\n/search repo \"Repository-Name\" [from \"Creator\"]\n/search repos \"query\" [from \"Creator\"]\n/search repos from \"Creator\"\n/search user \"Creator\"\n/profile info \"Creator\"\n/repo info \"Repository-Name\" from \"Creator\"\n/sort apps name|stars|recent\n/add app \"Repository-Name\"\n/add repo \"Repository-Name\" [from \"Creator\"] or /add repo \"Creator/Repository\"\n/open repo \"Repository-Name\"\n/open releases \"Repository-Name\"\n/project open \"Repository-Name\"\n/project info \"Repository-Name\"\n/project check \"Repository-Name\"\n/project refresh \"Repository-Name\"\n/remove app \"Repository-Name\"\n/versions [\"Repository-Name\" [from \"Creator\"]]\n/changelog [\"Repository-Name\" [from \"Creator\"]]\n/release assets \"latest\" from \"Creator/Repository\"\n/open release \"latest\" from \"Creator/Repository\"\n/copy release \"latest\" from \"Creator/Repository\"\n/download folder\n/download version \"latest\" from \"Creator/Repository\"\n/downloads\n/downloads clear completed|failed\n/downloads clear confirm\n/downloads clear cancel\n/history\n/clear history\n/copy project \"Repository-Name\"\n/copy history\n/stats\n/copy catalogue\n/backup catalogue\n/restore catalogue\n/restore confirm\n/restore cancel\n/clear terminal\n/connection\n/engine\n/info")
                     cmd.equals("/list apps",true)->log(cmd,if(sortedProjects.isEmpty()) "Catalogue empty. Try /add app \"Draxzix-Player\"." else sortedProjects.joinToString("\n"){it.fullName})
                     cmd.startsWith("/sort apps ",true)->{
