@@ -205,10 +205,16 @@ async function handler(req:Request,env:Env):Promise<Response> {
   if(path.startsWith("/creator/") && req.method==="GET") {
     const actor=await sessionUser(req,env); if(!actor || actor.role!=="creator") return json({error:"Forbidden"},403);
     if(path==="/creator/overview") {
+      const t=now(), weekAgo=t-604800;
       const users=await env.DB.prepare("SELECT COUNT(*) AS total FROM users").first<any>();
       const active=await env.DB.prepare("SELECT COUNT(*) AS total FROM users WHERE status='active'").first<any>();
+      const suspended=await env.DB.prepare("SELECT COUNT(*) AS total FROM users WHERE status='suspended'").first<any>();
       const banned=await env.DB.prepare("SELECT COUNT(*) AS total FROM users WHERE status='banned'").first<any>();
-      return json({users:users?.total||0,active:active?.total||0,banned:banned?.total||0});
+      const newUsers=await env.DB.prepare("SELECT COUNT(*) AS total FROM users WHERE created_at>=?").bind(weekAgo).first<any>();
+      const sessions=await env.DB.prepare("SELECT COUNT(*) AS total FROM sessions WHERE revoked_at IS NULL AND expires_at>?").bind(t).first<any>();
+      const reports=await env.DB.prepare("SELECT COUNT(*) AS total FROM user_reports WHERE status IN ('open','reviewing')").first<any>();
+      const appeals=await env.DB.prepare("SELECT COUNT(*) AS total FROM account_appeals WHERE status IN ('open','reviewing')").first<any>();
+      return json({users:users?.total||0,active:active?.total||0,suspended:suspended?.total||0,banned:banned?.total||0,newUsers7d:newUsers?.total||0,activeSessions:sessions?.total||0,pendingReports:reports?.total||0,pendingAppeals:appeals?.total||0,generatedAt:t});
     }
     if(path==="/creator/users") {
       const q=(url.searchParams.get("q")||"").slice(0,40);
