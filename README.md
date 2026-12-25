@@ -2,24 +2,22 @@
 
 **A terminal-driven Android project manager for GitHub repositories and releases.**
 
-FED-MINAL lets you explicitly add repositories from the `FEDIBETI` GitHub profile to a personal project catalogue, inspect their details and releases, and download APK assets from GitHub Releases.
+FED-MINAL lets you explicitly add public GitHub repositories to a personal project catalogue, inspect repository details and releases, and download APK assets from GitHub Releases.
 
-Latest release: [FED-MINAL v0.1.0](https://github.com/FEDIBETI/FED-MINAL/releases/tag/v0.1.0) · [Download APK](https://github.com/FEDIBETI/FED-MINAL/releases/download/v0.1.0/FED-MINAL-v0.1.0.apk)
+Latest published release: [FED-MINAL v0.1.0](https://github.com/FEDIBETI/FED-MINAL/releases/tag/v0.1.0) · [Download APK](https://github.com/FEDIBETI/FED-MINAL/releases/download/v0.1.0/FED-MINAL-v0.1.0.apk)
 
-> **Compatibility notice:** FED-MINAL v0.1.0 supports repositories owned by the GitHub account **`FEDIBETI` only**. Repositories owned by other users or organizations are not supported in this version.
+> **Version status:** v0.1.0 is the latest published build. The features listed under **v0.2.0 development** are being added and verified; they are not all included in the v0.1.0 APK yet.
 
-## Features
+## Features in the published v0.1.0 build
 
 - Dark Eclipse-inspired Android interface with electric-blue accents and official FED-MINAL branding.
 - Persistent project catalogue. Projects appear only after you explicitly add them.
-- Add repositories from the configured `FEDIBETI` profile through the terminal.
+- Add repositories from the configured `FEDIBETI` profile.
 - Browse project icons, descriptions, star counts, and repository details.
-- Search the local catalogue by repository name, full name, or description.
-- Sort projects by name, star count, or recently added order.
+- Search the local catalogue and sort projects by name, star count, or recently added order.
 - Inspect release versions, changelogs, release assets, file sizes, and download counts.
-- Open repository and release pages in GitHub.
-- Copy project and release URLs to the device clipboard.
-- Choose and change the APK download folder using Android's system folder picker.
+- Open repository and release pages in GitHub, and copy project and release URLs.
+- Choose the APK download folder using Android's system folder picker.
 - Track downloads and inspect their status.
 - Validate download URLs and redirects, check expected file sizes, verify GitHub SHA-256 digests when available, and validate the downloaded APK archive and Android manifest.
 - Avoid overwriting existing files by creating a numbered filename when necessary.
@@ -27,42 +25,56 @@ Latest release: [FED-MINAL v0.1.0](https://github.com/FEDIBETI/FED-MINAL/release
 - Persistent terminal command history.
 - Native Rust command parsing through JNI, with Kotlin handling Android operations and command execution.
 
-## GitHub account compatibility
+## v0.2.0 development
 
-This version is intentionally limited to **one GitHub profile: `FEDIBETI`**.
+The next update expands FED-MINAL from a FEDIBETI-only catalogue into a public GitHub repository manager.
 
-- Only repositories owned by `FEDIBETI` can be added.
-- Repositories owned by other GitHub users are not supported.
-- Repositories owned by external organizations are not supported.
-- Repository lookup, project metadata, release information, and APK downloads are restricted to the configured `FEDIBETI` account.
-- FED-MINAL does not automatically add every repository. You choose which supported repositories enter your catalogue.
+Development work includes:
 
-FED-MINAL v0.1.0 is a personal project manager for the `FEDIBETI` GitHub profile, **not a universal GitHub repository manager**.
+- Search public repositories across GitHub, with an optional creator filter.
+- Search GitHub user profiles.
+- List public repositories belonging to a selected creator.
+- Add a public repository from any GitHub user or organization explicitly.
+- Inspect external profile and repository information.
+- Browse versions, changelogs, release assets, and release pages for external public repositories.
+- Download APK assets from supported public GitHub Releases.
+- A Settings screen for download-folder management, catalogue sorting, command-history controls, and app information.
 
-## Example commands
+The catalogue remains opt-in: search results do **not** automatically add projects. Use an explicit add command to place a repository in the catalogue. Private repositories are not part of this update's current scope.
 
-Run commands in the app's terminal:
+### v0.2.0 command examples
 
 ```text
 /help
-/add app "Draxzix-Player"
+/search repo "ExampleRepo"
+ /search repo "ExampleRepo" from "Creator"
+/search repos "Minecraft"
+/search repos from "Creator"
+/search user "Creator"
+/profile info "Creator"
+/repo info "ExampleRepo" from "Creator"
+/add repo "ExampleRepo" from "Creator"
+/add repo "Creator/ExampleRepo"
 /list apps
-/search apps "player"
-/sort apps name
-/project info "Draxzix-Player"
-/versions "Draxzix-Player"
-/changelog "Draxzix-Player"
-/release assets "latest" from "Draxzix-Player"
-/open releases "Draxzix-Player"
+/versions "ExampleRepo" from "Creator"
+/changelog "ExampleRepo" from "Creator"
+/release assets "latest" from "Creator/ExampleRepo"
+/open release "latest" from "Creator/ExampleRepo"
+/copy release "latest" from "Creator/ExampleRepo"
+/download version "latest" from "Creator/ExampleRepo"
 /download folder
-/download version "latest" from "Draxzix-Player"
 /downloads
-/engine
 ```
 
-Projects must be added before using project-specific commands. Opening a project or release page does not start a download. APK downloads are initiated through terminal commands.
+Remove the leading space before the second `/search repo` line when entering it; it is shown as a separate example only.
 
-See [CHANGELOG.md](CHANGELOG.md) for release history.
+## GitHub account compatibility
+
+- **v0.1.0:** supports repositories owned by `FEDIBETI` only.
+- **v0.2.0 development:** adds support for public repositories from any GitHub user or organization.
+- Private repositories are not supported in the current scope.
+- Repositories are added to the local catalogue only after an explicit add command.
+- FED-MINAL does not silently install downloaded APKs. Android controls the installation confirmation.
 
 ## Download and installation
 
@@ -71,14 +83,14 @@ See [CHANGELOG.md](CHANGELOG.md) for release history.
 3. Open the APK on your Android device and follow Android's installation prompts.
 4. On first launch, choose the folder where FED-MINAL should save downloaded APK files.
 
-This is an early **debug/testing build**, not a production-signed release. Android may ask you to confirm installation. Downloading an APK does not silently install it.
+The published v0.1.0 APK is an early **debug/testing build**, not a production-signed release. Android may ask you to confirm installation.
 
 ## Build and technology
 
 - **Kotlin + Jetpack Compose:** Android interface, command execution, and platform integration.
 - **Rust:** native terminal command parsing and syntax validation through JNI.
 - **Gradle Kotlin DSL:** Android build configuration.
-- **GitHub REST API:** repository and release metadata.
+- **GitHub REST API:** public repository and release metadata.
 - **Android Storage Access Framework:** user-selected download destination.
 - **GitHub Actions:** automated Rust checks and Android debug APK builds.
 
@@ -87,10 +99,10 @@ The Android workflow builds the Rust native library for ARM64, ARM32, and x86-64
 ## Scope and limitations
 
 - Android only.
-- GitHub account support is restricted to `FEDIBETI` in v0.1.0.
+- Public repositories only in the current development scope.
 - Downloads require a published GitHub Release containing an APK asset.
-- Android installation confirmation remains under Android's control.
-- The catalogue is local to the device; catalogue backup and restore are provided for transferring its saved project entries.
+- Downloading an APK does not silently install it.
+- The catalogue is local to the device; catalogue backup and restore are available for transferring saved project entries.
 
 ## Credits
 
