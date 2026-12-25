@@ -104,6 +104,7 @@ class MainActivity:ComponentActivity() {
             var commandHistory by remember { mutableStateOf(readHistory(prefs.getString("command_history","[]")!!)) }
             var busy by remember { mutableStateOf(false) }
             var selectedProject by remember { mutableStateOf<Project?>(null) }
+            var showSettings by remember { mutableStateOf(false) }
             var projectReleaseText by remember { mutableStateOf("Release information has not been loaded yet.") }
             var loadingProjectReleases by remember { mutableStateOf(false) }
             var lines by remember { mutableStateOf(listOf("FED-MINAL terminal ready.","Connected account: FEDIBETI",if(RustTerminal.available) "Rust terminal parser: loaded." else "Rust native parser unavailable; Kotlin compatibility mode active.")+(if(interruptedCount>0) listOf(interruptedCount.toString()+" interrupted download record(s) marked Failed after restart. Check the selected folder for any incomplete file.") else emptyList())+listOf("Type /help to see commands.")) }
@@ -705,10 +706,11 @@ class MainActivity:ComponentActivity() {
                 Column(Modifier.fillMaxSize().background(bg).padding(18.dp),verticalArrangement=Arrangement.spacedBy(13.dp)) {
                     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(11.dp)) {
                         Image(painter=painterResource(R.drawable.ic_fedminal_logo),contentDescription="FED-MINAL logo",modifier=Modifier.size(48.dp))
-                        Column(verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
                             Text("FED-MINAL",color=Color.White,fontSize=25.sp,fontFamily=FontFamily.Monospace)
                             Text("GITHUB PROJECT TERMINAL",color=blue,fontSize=10.sp,letterSpacing=1.6.sp)
                         }
+                        TextButton(onClick={showSettings=true}) { Text("SETTINGS",color=blue,fontSize=11.sp) }
                     }
                     Row(verticalAlignment=Alignment.CenterVertically) {
                         Text("PROJECT CATALOGUE",color=muted,fontSize=11.sp)
@@ -765,6 +767,37 @@ class MainActivity:ComponentActivity() {
                         text={Text("Select where FED-MINAL should save downloaded APK files. You can change this later with /download folder.",color=muted)},
                         confirmButton={TextButton(onClick={folderPicker.launch(null)}){Text("CHOOSE FOLDER",color=blue)}}
                     )
+                }
+                if(showSettings) {
+                    Dialog(onDismissRequest={showSettings=false},properties=DialogProperties(usePlatformDefaultWidth=false)) {
+                        Column(Modifier.fillMaxSize().padding(14.dp).background(bg,RoundedCornerShape(20.dp)).padding(22.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+                            Row(verticalAlignment=Alignment.CenterVertically) {
+                                Text("SETTINGS",color=Color.White,fontSize=22.sp,fontFamily=FontFamily.Monospace)
+                                Spacer(Modifier.weight(1f))
+                                TextButton(onClick={showSettings=false}) { Text("CLOSE",color=blue) }
+                            }
+                            Text("DOWNLOADS",color=blue,fontSize=11.sp)
+                            Text("Choose where downloaded APK files are saved.",color=muted,fontSize=13.sp)
+                            Text("Current folder: "+if(downloadFolderUri.isNullOrBlank()) "Not selected" else "A folder is selected",color=Color.White,fontSize=12.sp)
+                            Button(onClick={showSettings=false;folderPicker.launch(null)},modifier=Modifier.fillMaxWidth()) { Text("CHANGE DOWNLOAD FOLDER") }
+                            HorizontalDivider(color=Color(0xFF23344A))
+                            Text("CATALOGUE",color=blue,fontSize=11.sp)
+                            Text("Default sorting: "+sortMode.uppercase(),color=Color.White,fontSize=13.sp)
+                            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                listOf("name" to "NAME","stars" to "STARS","recent" to "ADDED").forEach { (mode,label) ->
+                                    TextButton(onClick={sortMode=mode;prefs.edit().putString("sort_mode",mode).apply()}) { Text(label,color=if(sortMode==mode) blue else muted) }
+                                }
+                            }
+                            HorizontalDivider(color=Color(0xFF23344A))
+                            Text("TERMINAL",color=blue,fontSize=11.sp)
+                            Text("Command history: "+commandHistory.size+" saved commands",color=Color.White,fontSize=13.sp)
+                            OutlinedButton(onClick={commandHistory=emptyList();prefs.edit().putString("command_history","[]").apply()},modifier=Modifier.fillMaxWidth()) { Text("CLEAR COMMAND HISTORY") }
+                            Spacer(Modifier.weight(1f))
+                            HorizontalDivider(color=Color(0xFF23344A))
+                            Text("FED-MINAL • v0.2.0 in development",color=Color.White,fontSize=13.sp)
+                            Text("Created by FEDIBETI. Public GitHub repositories only.",color=muted,fontSize=11.sp)
+                        }
+                    }
                 }
                 selectedProject?.let { project ->
                     Dialog(onDismissRequest={selectedProject=null},properties=DialogProperties(usePlatformDefaultWidth=false)) {
