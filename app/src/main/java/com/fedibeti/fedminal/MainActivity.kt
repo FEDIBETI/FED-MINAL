@@ -861,26 +861,28 @@ private fun apiGet(path:String):String? {
         else c.inputStream.bufferedReader().use{it.readText()}
     } finally { c?.disconnect() }
 }
-private fun lookupRepository(reference:String):ApiResult<Project> = try {
-    val parts=reference.trim().split("/")
-    if(parts.size !in 1..2 || parts.any{!it.matches(Regex("[A-Za-z0-9_.-]{1,100}")) || it=="." || it==".."}) {
-        return ApiResult.Error("Invalid repository reference. Use Repository or Creator/Repository.")
-    }
-    val owner=if(parts.size==2) parts[0] else OWNER
-    val repo=if(parts.size==2) parts[1] else parts[0]
-    if(repo.lowercase() in excluded) return ApiResult.Error("This repository is excluded.")
-    val encodedOwner=java.net.URLEncoder.encode(owner,"UTF-8")
-    val encodedRepo=java.net.URLEncoder.encode(repo,"UTF-8")
-    val raw=apiGet("/repos/"+encodedOwner+"/"+encodedRepo) ?: return ApiResult.Missing
-    val j=JSONObject(raw)
-    val fullName=j.optString("full_name")
-    val actualParts=fullName.split("/")
-    if(actualParts.size!=2 || actualParts.any{it.isBlank()}) return ApiResult.Error("GitHub returned an invalid repository identity.")
-    val actualRepo=j.optString("name",repo)
-    if(actualRepo.lowercase() in excluded) return ApiResult.Error("This repository is excluded.")
-    ApiResult.Success(Project(actualRepo,fullName,j.optString("description"),j.optString("html_url"),j.optJSONObject("owner")?.optString("avatar_url","")?:"",j.optInt("stargazers_count")))
-} catch(e:kotlinx.coroutines.CancellationException) { throw e }
-  catch(e:Exception) { ApiResult.Error(e.message?:"Network unavailable.") }
+private fun lookupRepository(reference:String):ApiResult<Project> {
+    return try {
+        val parts=reference.trim().split("/")
+        if(parts.size !in 1..2 || parts.any{!it.matches(Regex("[A-Za-z0-9_.-]{1,100}")) || it=="." || it==".."}) {
+            return ApiResult.Error("Invalid repository reference. Use Repository or Creator/Repository.")
+        }
+        val owner=if(parts.size==2) parts[0] else OWNER
+        val repo=if(parts.size==2) parts[1] else parts[0]
+        if(repo.lowercase() in excluded) return ApiResult.Error("This repository is excluded.")
+        val encodedOwner=java.net.URLEncoder.encode(owner,"UTF-8")
+        val encodedRepo=java.net.URLEncoder.encode(repo,"UTF-8")
+        val raw=apiGet("/repos/"+encodedOwner+"/"+encodedRepo) ?: return ApiResult.Missing
+        val j=JSONObject(raw)
+        val fullName=j.optString("full_name")
+        val actualParts=fullName.split("/")
+        if(actualParts.size!=2 || actualParts.any{it.isBlank()}) return ApiResult.Error("GitHub returned an invalid repository identity.")
+        val actualRepo=j.optString("name",repo)
+        if(actualRepo.lowercase() in excluded) return ApiResult.Error("This repository is excluded.")
+        ApiResult.Success(Project(actualRepo,fullName,j.optString("description"),j.optString("html_url"),j.optJSONObject("owner")?.optString("avatar_url","")?:"",j.optInt("stargazers_count")))
+    } catch(e:kotlinx.coroutines.CancellationException) { throw e }
+      catch(e:Exception) { ApiResult.Error(e.message?:"Network unavailable.") }
+}
 
 private fun fetchReleases(fullName:String=OWNER+"/"+REPOSITORY):ApiResult<List<Release>> = try {
     val raw=apiGet("/repos/"+fullName+"/releases")
