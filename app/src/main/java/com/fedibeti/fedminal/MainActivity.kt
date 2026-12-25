@@ -488,7 +488,7 @@ class MainActivity:ComponentActivity() {
                     }
                     cmd.startsWith("/versions",true)->{
                         val target=cmd.removePrefix("/versions").trim().removeSurrounding("\"").removeSurrounding("'")
-                        val fullName=if(target.isBlank()) OWNER+"/"+REPOSITORY else projects.firstOrNull{it.name.equals(target,true)||it.fullName.equals(target,true)}?.fullName
+                        val fullName=resolveRepositoryTarget(target,projects)
                         if(fullName==null) log(cmd,"Project not found. Add it first with /add app.")
                         else launchLookup(cmd) {
                             when(val result=fetchReleases(fullName)) {
@@ -515,7 +515,7 @@ class MainActivity:ComponentActivity() {
                         val fromIndex=rawTarget.lastIndexOf(" from ")
                         val version=(if(fromIndex>=0) rawTarget.substring(0,fromIndex) else rawTarget).trim().removeSurrounding("\"").removeSurrounding("'")
                         val targetRepo=if(fromIndex>=0) rawTarget.substring(fromIndex+6).trim().removeSurrounding("\"").removeSurrounding("'") else ""
-                        val fullName=if(targetRepo.isBlank()) OWNER+"/"+REPOSITORY else projects.firstOrNull{it.name.equals(targetRepo,true)||it.fullName.equals(targetRepo,true)}?.fullName
+                        val fullName=resolveRepositoryTarget(if(targetRepo.isBlank()) "" else targetRepo,projects)
                         if(fullName==null) log(cmd,"Project not found. Add it first with /add app.")
                         else if(version.isBlank()) log(cmd,"Usage: /release assets \"latest\" [from \"Repository-Name\"]")
                         else launchLookup(cmd) {
@@ -929,6 +929,22 @@ private fun lookupRepository(reference:String):ApiResult<Project> {
         ApiResult.Success(Project(actualRepo,fullName,j.optString("description"),j.optString("html_url"),j.optJSONObject("owner")?.optString("avatar_url","")?:"",j.optInt("stargazers_count")))
     } catch(e:kotlinx.coroutines.CancellationException) { throw e }
       catch(e:Exception) { ApiResult.Error(e.message?:"Network unavailable.") }
+}
+
+private fun resolveRepositoryTarget(target:String,projects:List<Project>):String? {
+    val raw=target.trim()
+    if(raw.isBlank()) return OWNER+"/"+REPOSITORY
+    val fromIndex=raw.lastIndexOf(" from ")
+    val name=(if(fromIndex>=0) raw.substring(0,fromIndex) else raw).trim().trim('"','\\'')
+    val creator=(if(fromIndex>=0) raw.substring(fromIndex+6) else "").trim().trim('"','\\'')
+    if(name.isBlank() && creator.isNotBlank()) return null
+    val reference=when {
+        creator.isNotBlank() -> creator+"/"+name
+        name.contains("/") -> name
+        else -> projects.firstOrNull{it.name.equals(name,true)||it.fullName.equals(name,true)}?.fullName ?: OWNER+"/"+name
+    }
+    val parts=reference.split("/")
+    return reference.takeIf { parts.size==2 && parts.all{part->part.matches(Regex("[A-Za-z0-9_.-]{1,100}")) && part!="." && part!=".."} && parts[1].lowercase() !in excluded }
 }
 
 private fun fetchReleases(fullName:String=OWNER+"/"+REPOSITORY):ApiResult<List<Release>> = try {
