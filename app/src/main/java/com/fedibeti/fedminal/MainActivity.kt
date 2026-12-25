@@ -181,6 +181,53 @@ class MainActivity:ComponentActivity() {
                             log(cmd,if(matches.isEmpty()) "No added projects match: "+query else "Matching projects:\n"+matches.joinToString("\n"){it.fullName+" — "+it.description.ifBlank{"No description"}})
                         }
                     }
+                    cmd.startsWith("/search repo ",true)->{
+                        val target=cmd.substringAfter("/search repo ").trim()
+                        val fromIndex=target.lastIndexOf(" from ")
+                        val repoQuery=(if(fromIndex>=0) target.substring(0,fromIndex) else target).trim().removeSurrounding("\\"").removeSurrounding("'")
+                        val creator=(if(fromIndex>=0) target.substring(fromIndex+6) else "").trim().removeSurrounding("\\"").removeSurrounding("'")
+                        if(repoQuery.isBlank()) log(cmd,"Usage: /search repo \\"Repository-Name\\" [from \\"Creator\\"]")
+                        else launchLookup(cmd) {
+                            val q=repoQuery+" in:name"+if(creator.isBlank()) "" else " user:"+creator
+                            val raw=apiGet("/search/repositories?q="+java.net.URLEncoder.encode(q,"UTF-8")+"&per_page=10")
+                            val items=JSONObject(raw ?: throw IllegalStateException("GitHub search returned no response.")).optJSONArray("items") ?: JSONArray()
+                            if(items.length()==0) "No public repositories found for "+repoQuery+(if(creator.isBlank()) "." else " from "+creator+".")
+                            else "GitHub repository matches:\\n"+(0 until items.length()).mapNotNull{idx->items.optJSONObject(idx)?.let{it.optString("full_name")+" — "+it.optString("description").ifBlank{"No description"}+" (★ "+it.optInt("stargazers_count")+")"}}.joinToString("\\n")
+                        }
+                    }
+                    cmd.startsWith("/search repos ",true)->{
+                        val target=cmd.substringAfter("/search repos ").trim()
+                        val fromIndex=target.lastIndexOf(" from ")
+                        val query=(if(fromIndex>=0) target.substring(0,fromIndex) else target).trim().removeSurrounding("\\"").removeSurrounding("'")
+                        val creator=(if(fromIndex>=0) target.substring(fromIndex+6) else "").trim().removeSurrounding("\\"").removeSurrounding("'")
+                        when {
+                            query.isBlank() && creator.isBlank() -> log(cmd,"Usage: /search repos \\"query\\" or /search repos from \\"Creator\\"")
+                            query.isBlank() -> launchLookup(cmd) {
+                                val raw=apiGet("/users/"+java.net.URLEncoder.encode(creator,"UTF-8")+"/repos?sort=updated&per_page=20")
+                                    ?: throw IllegalStateException("GitHub user was not found.")
+                                val items=JSONArray(raw)
+                                if(items.length()==0) "No public repositories found for "+creator+"."
+                                else "Public repositories from "+creator+":\\n"+(0 until items.length()).mapNotNull{idx->items.optJSONObject(idx)?.let{it.optString("full_name")+" — "+it.optString("description").ifBlank{"No description"}}}.joinToString("\\n")
+                            }
+                            else launchLookup(cmd) {
+                                val q=query+(if(creator.isBlank()) "" else " user:"+creator)
+                                val raw=apiGet("/search/repositories?q="+java.net.URLEncoder.encode(q,"UTF-8")+"&per_page=10")
+                                val items=JSONObject(raw ?: throw IllegalStateException("GitHub search returned no response.")).optJSONArray("items") ?: JSONArray()
+                                if(items.length()==0) "No public repositories found for "+query+(if(creator.isBlank()) "." else " from "+creator+".")
+                                else "GitHub repository matches:\\n"+(0 until items.length()).mapNotNull{idx->items.optJSONObject(idx)?.let{it.optString("full_name")+" — "+it.optString("description").ifBlank{"No description"}+" (★ "+it.optInt("stargazers_count")+")"}}.joinToString("\\n")
+                            }
+                        }
+                    }
+                    cmd.startsWith("/search user ",true)->{
+                        val query=cmd.substringAfter("/search user ").trim().removeSurrounding("\\"").removeSurrounding("'")
+                        if(query.isBlank()) log(cmd,"Usage: /search user \\"Creator\\"")
+                        else launchLookup(cmd) {
+                            val raw=apiGet("/search/users?q="+java.net.URLEncoder.encode(query,"UTF-8")+"&per_page=10")
+                            val items=JSONObject(raw ?: throw IllegalStateException("GitHub user search returned no response.")).optJSONArray("items") ?: JSONArray()
+                            if(items.length()==0) "No public GitHub users found for "+query+"."
+                            else "GitHub user matches:\\n"+(0 until items.length()).mapNotNull{idx->items.optJSONObject(idx)?.let{it.optString("login")+" — "+it.optString("html_url")}}.joinToString("\\n")
+                        }
+                    }
                     cmd.equals("/clear terminal",true)->{lines=listOf("> /clear terminal","Terminal cleared. Type /help to see commands.")}
                     cmd.equals("/history",true)->log(cmd,if(commandHistory.isEmpty()) "No command history yet." else commandHistory.takeLast(20).mapIndexed{i,item->(i+1).toString()+". "+item}.joinToString("\n"))
                     cmd.equals("/clear history",true)->{commandHistory=emptyList();prefs.edit().putString("command_history","[]").apply();log(cmd,"Command history cleared.")}
