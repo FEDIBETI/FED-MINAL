@@ -127,6 +127,15 @@ class MainActivity:ComponentActivity() {
             var creatorAppeals by remember { mutableStateOf(listOf<JSONObject>()) }
             var creatorStats by remember { mutableStateOf<JSONObject?>(null) }
             var creatorMessage by remember { mutableStateOf("") }
+            var showReportForm by remember { mutableStateOf(false) }
+            var showAppealForm by remember { mutableStateOf(false) }
+            var reportTargetUsername by remember { mutableStateOf("") }
+            var reportCategory by remember { mutableStateOf("other") }
+            var reportDescription by remember { mutableStateOf("") }
+            var appealUsername by remember { mutableStateOf("") }
+            var appealPassword by remember { mutableStateOf("") }
+            var appealMessage by remember { mutableStateOf("") }
+            var submissionMessage by remember { mutableStateOf("") }
             var projectReleaseText by remember { mutableStateOf("Release information has not been loaded yet.") }
             var loadingProjectReleases by remember { mutableStateOf(false) }
             var lines by remember { mutableStateOf(listOf("FED-MINAL terminal ready.","Connected account: FEDIBETI",if(RustTerminal.available) "Rust terminal parser: loaded." else "Rust native parser unavailable; Kotlin compatibility mode active.")+(if(interruptedCount>0) listOf(interruptedCount.toString()+" interrupted download record(s) marked Failed after restart. Check the selected folder for any incomplete file.") else emptyList())+listOf("Type /help to see commands.")) }
@@ -1085,6 +1094,11 @@ class MainActivity:ComponentActivity() {
                                         }
                                     },modifier=Modifier.fillMaxWidth()) { Text("OPEN CREATOR DASHBOARD") }
                                 }
+                                OutlinedButton(onClick={
+                                    showAccount=false
+                                    submissionMessage=""
+                                    showReportForm=true
+                                },modifier=Modifier.fillMaxWidth()) { Text("REPORT AN ACCOUNT") }
                                 Button(onClick={
                                     if(accountBusy) return@Button
                                     accountBusy=true
@@ -1110,9 +1124,70 @@ class MainActivity:ComponentActivity() {
                                     }
                                 },enabled=!accountBusy,modifier=Modifier.fillMaxWidth()) { Text("LOG OUT") }
                             }
+                            OutlinedButton(onClick={
+                                showAccount=false
+                                submissionMessage=""
+                                showAppealForm=true
+                            },modifier=Modifier.fillMaxWidth()) { Text("SUBMIT ACCOUNT APPEAL") }
                             if(accountBusy) LinearProgressIndicator(modifier=Modifier.fillMaxWidth(),color=blue)
                             Text(accountMessage,color=muted,fontSize=12.sp)
                             Text("Online accounts are unavailable until the FED-MINAL backend is deployed and its HTTPS URL is configured here.",color=muted,fontSize=11.sp)
+                        }
+                    }
+                }
+                if(showReportForm) {
+                    Dialog(onDismissRequest={showReportForm=false},properties=DialogProperties(usePlatformDefaultWidth=false)) {
+                        Column(Modifier.fillMaxSize().padding(14.dp).background(bg,RoundedCornerShape(20.dp)).verticalScroll(rememberScrollState()).padding(22.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                            Text("REPORT AN ACCOUNT",color=Color.White,fontSize=20.sp,fontFamily=FontFamily.Monospace)
+                            Text("Reports are reviewed by the FED-MINAL moderation team. Submit only accurate, relevant information.",color=muted,fontSize=12.sp)
+                            OutlinedTextField(value=reportTargetUsername,onValueChange={reportTargetUsername=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Account username")})
+                            OutlinedTextField(value=reportCategory,onValueChange={reportCategory=it.lowercase()},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Category")},placeholder={Text("harassment, spam, impersonation, security, other")})
+                            OutlinedTextField(value=reportDescription,onValueChange={reportDescription=it.take(2000)},modifier=Modifier.fillMaxWidth(),minLines=4,label={Text("What happened?")},placeholder={Text("Provide at least 20 characters of relevant detail.")})
+                            Button(onClick={
+                                if(accountBusy) return@Button
+                                if(accountBaseUrl.isBlank() || accountToken.isBlank()) { submissionMessage="Sign in and configure the backend URL first."; return@Button }
+                                if(reportTargetUsername.isBlank() || reportDescription.trim().length<20) { submissionMessage="Enter a username and at least 20 characters of detail."; return@Button }
+                                accountBusy=true
+                                scope.launch {
+                                    try {
+                                        withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/reports","POST",JSONObject().put("targetUsername",reportTargetUsername.trim()).put("category",reportCategory.trim()).put("description",reportDescription.trim()),accountToken)}
+                                        submissionMessage="Report submitted. The moderation team can now review it."
+                                        reportTargetUsername=""
+                                        reportDescription=""
+                                    } catch(e:Exception) { submissionMessage=e.message ?: "Could not submit report." }
+                                    finally { accountBusy=false }
+                                }
+                            },enabled=!accountBusy,modifier=Modifier.fillMaxWidth()) { Text(if(accountBusy) "SUBMITTING..." else "SUBMIT REPORT") }
+                            Text(submissionMessage,color=muted,fontSize=12.sp)
+                            TextButton(onClick={showReportForm=false}) { Text("CLOSE",color=blue) }
+                        }
+                    }
+                }
+                if(showAppealForm) {
+                    Dialog(onDismissRequest={showAppealForm=false},properties=DialogProperties(usePlatformDefaultWidth=false)) {
+                        Column(Modifier.fillMaxSize().padding(14.dp).background(bg,RoundedCornerShape(20.dp)).verticalScroll(rememberScrollState()).padding(22.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                            Text("ACCOUNT APPEAL",color=Color.White,fontSize=20.sp,fontFamily=FontFamily.Monospace)
+                            Text("For suspended or banned username-and-password accounts. Your credentials are verified by the server and are not displayed in the appeal.",color=muted,fontSize=12.sp)
+                            OutlinedTextField(value=appealUsername,onValueChange={appealUsername=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Account username")})
+                            OutlinedTextField(value=appealPassword,onValueChange={appealPassword=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Account password")},visualTransformation=PasswordVisualTransformation())
+                            OutlinedTextField(value=appealMessage,onValueChange={appealMessage=it.take(2000)},modifier=Modifier.fillMaxWidth(),minLines=4,label={Text("Why should the decision be reviewed?")},placeholder={Text("Provide at least 30 characters.")})
+                            Button(onClick={
+                                if(accountBusy) return@Button
+                                if(accountBaseUrl.isBlank()) { submissionMessage="Configure the backend URL first."; return@Button }
+                                if(appealUsername.isBlank() || appealPassword.length<12 || appealMessage.trim().length<30) { submissionMessage="Enter your username, password, and at least 30 characters explaining your appeal."; return@Button }
+                                accountBusy=true
+                                scope.launch {
+                                    try {
+                                        withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/appeals","POST",JSONObject().put("username",appealUsername.trim()).put("password",appealPassword).put("message",appealMessage.trim()))}
+                                        submissionMessage="Appeal submitted for review."
+                                        appealPassword=""
+                                        appealMessage=""
+                                    } catch(e:Exception) { submissionMessage=e.message ?: "Could not submit appeal." }
+                                    finally { accountBusy=false }
+                                }
+                            },enabled=!accountBusy,modifier=Modifier.fillMaxWidth()) { Text(if(accountBusy) "SUBMITTING..." else "SUBMIT APPEAL") }
+                            Text(submissionMessage,color=muted,fontSize=12.sp)
+                            TextButton(onClick={showAppealForm=false}) { Text("CLOSE",color=blue) }
                         }
                     }
                 }
