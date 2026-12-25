@@ -124,6 +124,7 @@ class MainActivity:ComponentActivity() {
             var creatorReason by remember { mutableStateOf("") }
             var creatorUsers by remember { mutableStateOf(listOf<JSONObject>()) }
             var creatorReports by remember { mutableStateOf(listOf<JSONObject>()) }
+            var creatorAppeals by remember { mutableStateOf(listOf<JSONObject>()) }
             var creatorStats by remember { mutableStateOf<JSONObject?>(null) }
             var creatorMessage by remember { mutableStateOf("") }
             var projectReleaseText by remember { mutableStateOf("Release information has not been loaded yet.") }
@@ -836,6 +837,45 @@ class MainActivity:ComponentActivity() {
                             Text("Total users: "+(creatorStats?.optInt("users")?.toString() ?: "—")+"   Active: "+(creatorStats?.optInt("active")?.toString() ?: "—")+"   Banned: "+(creatorStats?.optInt("banned")?.toString() ?: "—"),color=Color.White,fontSize=13.sp)
                             HorizontalDivider(color=Color(0xFF23344A))
                             HorizontalDivider(color=Color(0xFF23344A))
+                            Text("ACCOUNT APPEALS",color=blue,fontSize=11.sp)
+                            TextButton(onClick={
+                                if(accountBusy) return@TextButton
+                                accountBusy=true
+                                scope.launch {
+                                    try {
+                                        val result=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/appeals?status=open","GET",token=accountToken)}
+                                        val array=result.optJSONArray("appeals")
+                                        creatorAppeals=if(array==null) emptyList() else (0 until array.length()).mapNotNull{array.optJSONObject(it)}
+                                        creatorMessage="Appeals refreshed."
+                                    } catch(e:Exception) { creatorMessage=e.message ?: "Could not load appeals." }
+                                    finally { accountBusy=false }
+                                }
+                            }) { Text("REFRESH APPEALS",color=blue) }
+                            if(creatorAppeals.isEmpty()) Text("No open appeals.",color=muted,fontSize=12.sp)
+                            creatorAppeals.forEach { appeal ->
+                                Column(Modifier.fillMaxWidth().background(panel,RoundedCornerShape(10.dp)).padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
+                                    Text(appeal.optString("username")+" • "+appeal.optString("status"),color=Color.White,fontSize=13.sp)
+                                    Text(appeal.optString("message"),color=muted,fontSize=12.sp)
+                                    Text("Appeal ID: "+appeal.optString("id"),color=muted,fontSize=10.sp)
+                                    Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                                        listOf("reviewing","approved","denied").forEach { status ->
+                                            TextButton(onClick={
+                                                if(accountBusy) return@TextButton
+                                                accountBusy=true
+                                                scope.launch {
+                                                    try {
+                                                        withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/appeal/review","POST",JSONObject().put("appealId",appeal.optString("id")).put("status",status).put("note",creatorReason.trim()),accountToken)}
+                                                        creatorAppeals=creatorAppeals.filterNot{it.optString("id")==appeal.optString("id")}
+                                                        creatorMessage=appeal.optString("username")+" appeal "+status+"."
+                                                    } catch(e:Exception) { creatorMessage=e.message ?: "Could not update appeal." }
+                                                    finally { accountBusy=false }
+                                                }
+                                            }) { Text(status.uppercase(),color=blue,fontSize=10.sp) }
+                                        }
+                                    }
+                                }
+                            }
+                            HorizontalDivider(color=Color(0xFF23344A))
                             Text("OPEN REPORTS",color=blue,fontSize=11.sp)
                             TextButton(onClick={
                                 if(accountBusy) return@TextButton
@@ -1008,6 +1048,9 @@ class MainActivity:ComponentActivity() {
                                                 val reports=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/reports?status=open","GET",token=accountToken)}
                                                 val reportArray=reports.optJSONArray("reports")
                                                 creatorReports=if(reportArray==null) emptyList() else (0 until reportArray.length()).mapNotNull{reportArray.optJSONObject(it)}
+                                                val appeals=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/appeals?status=open","GET",token=accountToken)}
+                                                val appealArray=appeals.optJSONArray("appeals")
+                                                creatorAppeals=if(appealArray==null) emptyList() else (0 until appealArray.length()).mapNotNull{appealArray.optJSONObject(it)}
                                                 creatorMessage="Creator data loaded."
                                             } catch(e:Exception) { creatorMessage=e.message ?: "Could not load Creator data." }
                                             finally { accountBusy=false }
