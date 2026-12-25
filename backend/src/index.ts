@@ -187,14 +187,18 @@ async function handler(req:Request,env:Env):Promise<Response> {
   if(path==="/reports" && req.method==="POST") {
     const reporter=await sessionUser(req,env); if(!reporter) return json({error:"Sign in to submit a report."},401);
     const body=await req.json<any>().catch(()=>null); if(!body) return json({error:"Invalid JSON"},400);
-    const target=String(body.targetUserId||"").trim();
+    const targetId=String(body.targetUserId||"").trim();
+    const targetUsername=String(body.targetUsername||"").trim().toLowerCase();
     const category=String(body.category||"").trim();
     const description=String(body.description||"").trim().slice(0,2000);
-    if(!target || target===reporter.id || !["harassment","spam","impersonation","security","other"].includes(category) || description.length<20) return json({error:"Choose a valid report category and provide at least 20 characters of detail. You cannot report your own account."},400);
-    const exists=await env.DB.prepare("SELECT id FROM users WHERE id=?").bind(target).first<any>();
-    if(!exists) return json({error:"The reported account was not found."},404);
+    if((!targetId && !targetUsername) || !["harassment","spam","impersonation","security","other"].includes(category) || description.length<20) return json({error:"Enter a target username, choose a valid category, and provide at least 20 characters of detail."},400);
+    const target=targetId
+      ? await env.DB.prepare("SELECT id FROM users WHERE id=?").bind(targetId).first<any>()
+      : await env.DB.prepare("SELECT id FROM users WHERE username_key=?").bind(targetUsername).first<any>();
+    if(!target) return json({error:"The reported account was not found."},404);
+    if(target.id===reporter.id) return json({error:"You cannot report your own account."},400);
     const reportId=id(), t=now();
-    await env.DB.prepare("INSERT INTO user_reports(id,reporter_user_id,target_user_id,category,description,created_at,updated_at) VALUES(?,?,?,?,?,?,?)").bind(reportId,reporter.id,target,category,description,t,t).run();
+    await env.DB.prepare("INSERT INTO user_reports(id,reporter_user_id,target_user_id,category,description,created_at,updated_at) VALUES(?,?,?,?,?,?,?)").bind(reportId,reporter.id,target.id,category,description,t,t).run();
     await audit(env,reporter.id,"report.created","report",reportId,{category});
     return json({ok:true,reportId},201);
   }
