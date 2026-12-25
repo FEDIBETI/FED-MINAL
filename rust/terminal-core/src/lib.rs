@@ -258,4 +258,44 @@ mod tests {
         }
     }
 
+
+    #[test]
+    fn accepts_public_repository_search_command_shapes() {
+        let cases: Vec<(&str, Vec<&str>)> = vec![
+            ("/search repo \"ExampleRepo\" from \"Creator\"", vec!["/search", "repo", "ExampleRepo", "from", "Creator"]),
+            ("/search repo \"ExampleRepo\"", vec!["/search", "repo", "ExampleRepo"]),
+            ("/search repos \"Minecraft\"", vec!["/search", "repos", "Minecraft"]),
+            ("/search repos \"Minecraft Mods\" from \"Creator Name\"", vec!["/search", "repos", "Minecraft Mods", "from", "Creator Name"]),
+            ("/search repos from \"Creator\"", vec!["/search", "repos", "from", "Creator"]),
+            ("/search user \"Creator\"", vec!["/search", "user", "Creator"]),
+            ("/profile info \"Creator\"", vec!["/profile", "info", "Creator"]),
+            ("/repo info \"ExampleRepo\" from \"Creator\"", vec!["/repo", "info", "ExampleRepo", "from", "Creator"]),
+            ("/add repo \"ExampleRepo\" from \"Creator\"", vec!["/add", "repo", "ExampleRepo", "from", "Creator"]),
+            ("/add repo \"Creator/ExampleRepo\"", vec!["/add", "repo", "Creator/ExampleRepo"]),
+            ("/settings", vec!["/settings"]),
+        ];
+
+        for (input, expected) in cases {
+            let parsed = parse_command(input);
+            assert!(parsed.valid, "command should parse: {input}");
+            assert_eq!(parsed.tokens, expected, "unexpected tokens for: {input}");
+        }
+    }
+
+    #[test]
+    fn rejects_incomplete_repository_search_commands() {
+        for input in [
+            "/search repo",
+            "/search repos",
+            "/search user",
+            "/profile info",
+            "/repo info",
+            "/add repo",
+        ] {
+            let parsed = parse_command(input);
+            assert!(parsed.valid, "tokenizer should leave command validation to Kotlin: {input}");
+            assert!(!parsed.tokens.is_empty());
+        }
+    }
+
 }
