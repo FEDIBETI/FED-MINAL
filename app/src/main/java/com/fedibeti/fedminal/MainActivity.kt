@@ -16,6 +16,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -770,7 +772,7 @@ class MainActivity:ComponentActivity() {
                 }
                 if(showSettings) {
                     Dialog(onDismissRequest={showSettings=false},properties=DialogProperties(usePlatformDefaultWidth=false)) {
-                        Column(Modifier.fillMaxSize().padding(14.dp).background(bg,RoundedCornerShape(20.dp)).padding(22.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+                        Column(Modifier.fillMaxSize().padding(14.dp).background(bg,RoundedCornerShape(20.dp)).verticalScroll(rememberScrollState()).padding(22.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
                             Row(verticalAlignment=Alignment.CenterVertically) {
                                 Text("SETTINGS",color=Color.White,fontSize=22.sp,fontFamily=FontFamily.Monospace)
                                 Spacer(Modifier.weight(1f))
@@ -792,7 +794,6 @@ class MainActivity:ComponentActivity() {
                             Text("TERMINAL",color=blue,fontSize=11.sp)
                             Text("Command history: "+commandHistory.size+" saved commands",color=Color.White,fontSize=13.sp)
                             OutlinedButton(onClick={commandHistory=emptyList();prefs.edit().putString("command_history","[]").apply()},modifier=Modifier.fillMaxWidth()) { Text("CLEAR COMMAND HISTORY") }
-                            Spacer(Modifier.weight(1f))
                             HorizontalDivider(color=Color(0xFF23344A))
                             Text("FED-MINAL • v0.2.0 in development",color=Color.White,fontSize=13.sp)
                             Text("Created by FEDIBETI. Public GitHub repositories only.",color=muted,fontSize=11.sp)
