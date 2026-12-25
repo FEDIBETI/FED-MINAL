@@ -123,6 +123,7 @@ class MainActivity:ComponentActivity() {
             var creatorSearch by remember { mutableStateOf("") }
             var creatorReason by remember { mutableStateOf("") }
             var creatorUsers by remember { mutableStateOf(listOf<JSONObject>()) }
+            var creatorReports by remember { mutableStateOf(listOf<JSONObject>()) }
             var creatorStats by remember { mutableStateOf<JSONObject?>(null) }
             var creatorMessage by remember { mutableStateOf("") }
             var projectReleaseText by remember { mutableStateOf("Release information has not been loaded yet.") }
@@ -834,6 +835,46 @@ class MainActivity:ComponentActivity() {
                             Text("OVERVIEW",color=blue,fontSize=11.sp)
                             Text("Total users: "+(creatorStats?.optInt("users")?.toString() ?: "—")+"   Active: "+(creatorStats?.optInt("active")?.toString() ?: "—")+"   Banned: "+(creatorStats?.optInt("banned")?.toString() ?: "—"),color=Color.White,fontSize=13.sp)
                             HorizontalDivider(color=Color(0xFF23344A))
+                            HorizontalDivider(color=Color(0xFF23344A))
+                            Text("OPEN REPORTS",color=blue,fontSize=11.sp)
+                            TextButton(onClick={
+                                if(accountBusy) return@TextButton
+                                accountBusy=true
+                                scope.launch {
+                                    try {
+                                        val result=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/reports?status=open","GET",token=accountToken)}
+                                        val array=result.optJSONArray("reports")
+                                        creatorReports=if(array==null) emptyList() else (0 until array.length()).mapNotNull{array.optJSONObject(it)}
+                                        creatorMessage="Open reports refreshed."
+                                    } catch(e:Exception) { creatorMessage=e.message ?: "Could not load reports." }
+                                    finally { accountBusy=false }
+                                }
+                            }) { Text("REFRESH REPORTS",color=blue) }
+                            if(creatorReports.isEmpty()) Text("No open reports.",color=muted,fontSize=12.sp)
+                            creatorReports.forEach { report ->
+                                Column(Modifier.fillMaxWidth().background(panel,RoundedCornerShape(10.dp)).padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
+                                    Text(report.optString("category").uppercase()+" • "+report.optString("status"),color=blue,fontSize=12.sp)
+                                    Text("From: "+report.optString("reporter_username")+"  About: "+report.optString("target_username"),color=Color.White,fontSize=12.sp)
+                                    Text(report.optString("description"),color=muted,fontSize=12.sp)
+                                    Text("Report ID: "+report.optString("id"),color=muted,fontSize=10.sp)
+                                    Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                                        listOf("reviewing","resolved","dismissed").forEach { status ->
+                                            TextButton(onClick={
+                                                if(accountBusy) return@TextButton
+                                                accountBusy=true
+                                                scope.launch {
+                                                    try {
+                                                        withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/report/review","POST",JSONObject().put("reportId",report.optString("id")).put("status",status).put("note",creatorReason.trim()),accountToken)}
+                                                        creatorReports=creatorReports.filterNot{it.optString("id")==report.optString("id")}
+                                                        creatorMessage="Report marked "+status+"."
+                                                    } catch(e:Exception) { creatorMessage=e.message ?: "Could not update report." }
+                                                    finally { accountBusy=false }
+                                                }
+                                            }) { Text(status.uppercase(),color=blue,fontSize=10.sp) }
+                                        }
+                                    }
+                                }
+                            }
                             Text("USER MANAGEMENT",color=blue,fontSize=11.sp)
                             OutlinedTextField(value=creatorSearch,onValueChange={creatorSearch=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Search username")})
                             Button(onClick={
@@ -964,6 +1005,9 @@ class MainActivity:ComponentActivity() {
                                                 val result=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/users","GET",token=accountToken)}
                                                 val array=result.optJSONArray("users")
                                                 creatorUsers=if(array==null) emptyList() else (0 until array.length()).mapNotNull{array.optJSONObject(it)}
+                                                val reports=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/reports?status=open","GET",token=accountToken)}
+                                                val reportArray=reports.optJSONArray("reports")
+                                                creatorReports=if(reportArray==null) emptyList() else (0 until reportArray.length()).mapNotNull{reportArray.optJSONObject(it)}
                                                 creatorMessage="Creator data loaded."
                                             } catch(e:Exception) { creatorMessage=e.message ?: "Could not load Creator data." }
                                             finally { accountBusy=false }
