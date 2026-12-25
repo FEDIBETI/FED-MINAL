@@ -5,6 +5,8 @@ This is the Cloudflare Workers + D1 backend foundation. It is not deployed yet.
 ## Included in this foundation
 - D1 schema for unique case-insensitive usernames, password accounts, GitHub identity fields, roles, sessions, moderation actions, IP-restriction records and audit events.
 - Registration and login with server-side PBKDF2-HMAC-SHA-256 password hashing (310,000 iterations), random salts and opaque 256-bit sessions. The raw session token is returned once; only its SHA-256 hash is stored.
+- Per-IP rate limits for registration, password login and GitHub OAuth start/callback. IP identifiers are HMAC-hashed with `IP_HASH_SECRET`; raw IP addresses are not stored in the rate-limit table.
+- Enforcement of active IP restriction records before protected API routes.
 - Logout and current-account endpoints.
 - Creator-only overview, user search, audit listing and account status changes.
 - Account status changes revoke all target sessions. Creator accounts cannot be moderated through this endpoint; a creator cannot modify their own account.
@@ -20,7 +22,7 @@ This is the Cloudflare Workers + D1 backend foundation. It is not deployed yet.
 Do not put secret values in GitHub files, Android resources, or the APK. Do not share them in chat.
 
 ## Important implementation status
-The API foundation is not yet production-ready. GitHub OAuth login/link/unlink endpoints now use single-use state values, PKCE, server-side GitHub identity verification, and the configured numeric `CREATOR_GITHUB_ID`. A matching verified identity is the only path that can receive the Creator role; unlinking GitHub removes that role. Rate limiting, abuse-resistant IP restriction enforcement, moderation appeals/reports, role delegation, privacy retention controls, and Android client integration remain to be implemented and tested before public account registration is enabled.
+The API foundation is not yet production-ready. GitHub OAuth login/link/unlink endpoints now use single-use state values, PKCE, server-side GitHub identity verification, and the configured numeric `CREATOR_GITHUB_ID`. A matching verified identity is the only path that can receive the Creator role; unlinking GitHub removes that role. The current rate limits and IP restriction lookup are an initial abuse-control layer, not a complete anti-abuse system. Creator-facing IP restriction management, moderation appeals/reports, role delegation, privacy retention controls, stronger automated tests, and Android client integration remain to be implemented and tested before public account registration is enabled.
 
 ## API (current foundation)
 - `GET /health`
