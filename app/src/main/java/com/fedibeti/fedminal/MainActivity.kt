@@ -188,7 +188,7 @@ class MainActivity:ComponentActivity() {
                             val raw=apiGet("/users/"+java.net.URLEncoder.encode(creator,"UTF-8"))
                                 ?: throw IllegalStateException("GitHub profile was not found.")
                             val user=JSONObject(raw)
-                            "GitHub profile: "+user.optString("login")+"\\nName: "+user.optString("name").ifBlank{"Not provided"}+"\\nBio: "+user.optString("bio").ifBlank{"Not provided"}+"\\nPublic repositories: "+user.optInt("public_repos")+"\\nFollowers: "+user.optInt("followers")+"\\nProfile: "+user.optString("html_url")
+                            "GitHub profile: "+user.optString("login")+"\nName: "+user.optString("name").ifBlank{"Not provided"}+"\nBio: "+user.optString("bio").ifBlank{"Not provided"}+"\nPublic repositories: "+user.optInt("public_repos")+"\nFollowers: "+user.optInt("followers")+"\nProfile: "+user.optString("html_url")
                         }
                     }
                     cmd.startsWith("/repo info ",true)->{
@@ -198,7 +198,7 @@ class MainActivity:ComponentActivity() {
                         else launchLookup(cmd) {
                             val raw=apiGet("/repos/"+fullName) ?: throw IllegalStateException("Public repository was not found: "+fullName)
                             val repo=JSONObject(raw)
-                            "Repository: "+repo.optString("full_name")+"\\nDescription: "+repo.optString("description").ifBlank{"Not provided"}+"\\nDefault branch: "+repo.optString("default_branch")+"\\nStars: "+repo.optInt("stargazers_count")+"\\nForks: "+repo.optInt("forks_count")+"\\nOpen issues: "+repo.optInt("open_issues_count")+"\\nVisibility: "+repo.optString("visibility","public")+"\\nURL: "+repo.optString("html_url")
+                            "Repository: "+repo.optString("full_name")+"\nDescription: "+repo.optString("description").ifBlank{"Not provided"}+"\nDefault branch: "+repo.optString("default_branch")+"\nStars: "+repo.optInt("stargazers_count")+"\nForks: "+repo.optInt("forks_count")+"\nOpen issues: "+repo.optInt("open_issues_count")+"\nVisibility: "+repo.optString("visibility","public")+"\nURL: "+repo.optString("html_url")
                         }
                     }
                     cmd.startsWith("/search repo ",true)->{
