@@ -521,7 +521,7 @@ class MainActivity:ComponentActivity() {
                     }
                     cmd.startsWith("/changelog",true)->{
                         val target=cmd.removePrefix("/changelog").trim()
-                        val fullName=if(target.isBlank()) OWNER+"/"+REPOSITORY else projects.firstOrNull{it.name.equals(target,true)||it.fullName.equals(target,true)}?.fullName
+                        val fullName=resolveRepositoryTarget(target,projects)
                         if(fullName==null) log(cmd,"Project not found. Add it first with /add app.")
                         else launchLookup(cmd) {
                             when(val result=fetchReleases(fullName)) {
