@@ -1,0 +1,64 @@
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  username TEXT NOT NULL,
+  username_key TEXT NOT NULL UNIQUE,
+  password_hash TEXT,
+  password_salt TEXT,
+  github_id TEXT UNIQUE,
+  github_login TEXT,
+  role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user','moderator','admin','creator')),
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','suspended','banned')),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL UNIQUE,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  revoked_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS sessions_user_idx ON sessions(user_id);
+
+CREATE TABLE IF NOT EXISTS moderation_actions (
+  id TEXT PRIMARY KEY,
+  target_user_id TEXT NOT NULL REFERENCES users(id),
+  actor_user_id TEXT NOT NULL REFERENCES users(id),
+  action TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  expires_at INTEGER,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS moderation_target_idx ON moderation_actions(target_user_id, created_at);
+
+CREATE TABLE IF NOT EXISTS ip_restrictions (
+  id TEXT PRIMARY KEY,
+  ip_hash TEXT NOT NULL,
+  actor_user_id TEXT NOT NULL REFERENCES users(id),
+  reason TEXT NOT NULL,
+  expires_at INTEGER,
+  created_at INTEGER NOT NULL,
+  revoked_at INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id TEXT PRIMARY KEY,
+  actor_user_id TEXT REFERENCES users(id),
+  action TEXT NOT NULL,
+  target_type TEXT,
+  target_id TEXT,
+  details_json TEXT NOT NULL DEFAULT '{}',
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS audit_created_idx ON audit_logs(created_at);
+
+CREATE TABLE IF NOT EXISTS github_oauth_states (
+  state_hash TEXT PRIMARY KEY,
+  verifier TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+);
