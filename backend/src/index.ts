@@ -1,0 +1,111 @@
+export interface Env {
+  DB: D1Database;
+  SESSION_SECRET: string;
+  IP_HASH_SECRET: string;
+  GITHUB_CLIENT_ID: string;
+  GITHUB_CLIENT_SECRET: string;
+  GITHUB_OAUTH_REDIRECT_URI: string;
+  APP_ORIGIN?: string;
+}
+const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+const now = () => Math.floor(Date.now()/1000);
+const id = () => crypto.randomUUID();
+const bytes = (n:number) => crypto.getRandomValues(new Uint8Array(n));
+const b64 = (v:Uint8Array) => btoa(String.fromCharCode(...v)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+async function digest(value:string) { const h=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value)); return b64(new Uint8Array(h)); }
+async function passwordHash(password:string,salt:string) {
+  const material=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveBits"]);
+  const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt:new TextEncoder().encode(salt),iterations:310000,hash:"SHA-256"},material,256);
+  return b64(new Uint8Array(bits));
+}
+function validUsername(v:string) { return /^[A-Za-z0-9_]{3,24}$/.test(v); }
+function cors(req:Request,env:Env) {
+  const origin=req.headers.get("Origin")||"";
+  const allowed=env.APP_ORIGIN||"";
+  return { "access-control-allow-origin": origin===allowed?origin:allowed, "access-control-allow-methods":"GET,POST,OPTIONS", "access-control-allow-headers":"content-type,authorization", "vary":"Origin" };
+}
+async function sessionUser(req:Request,env:Env) {
+  const token=(req.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"");
+  if(!token) return null;
+  const row=await env.DB.prepare("SELECT u.id,u.username,u.role,u.status,s.id AS session_id FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>?").bind(await digest(token),now()).first<any>();
+  if(!row || row.status!=="active") return null;
+  return row;
+}
+async function audit(env:Env,actor:string|null,action:string,targetType:string|null,targetId:string|null,details:unknown={}) {
+  await env.DB.prepare("INSERT INTO audit_logs(id,actor_user_id,action,target_type,target_id,details_json,created_at) VALUES(?,?,?,?,?,?,?)").bind(id(),actor,action,targetType,targetId,JSON.stringify(details),now()).run();
+}
+async function handler(req:Request,env:Env):Promise<Response> {
+  const url=new URL(req.url), path=url.pathname;
+  if(req.method==="OPTIONS") return new Response(null,{status:204,headers:cors(req,env)});
+  if(path==="/health" && req.method==="GET") return json({ok:true,service:"FED-MINAL API"});
+  if(path==="/auth/register" && req.method==="POST") {
+    const body=await req.json<any>().catch(()=>null); if(!body) return json({error:"Invalid JSON"},400);
+    const username=String(body.username||"").trim(), password=String(body.password||"");
+    if(!validUsername(username)||password.length<12||password.length>128) return json({error:"Use a 3–24 character username (letters, numbers, underscore) and a password of 12–128 characters."},400);
+    const usernameKey=username.toLowerCase(), salt=b64(bytes(16)), hash=await passwordHash(password,salt), userId=id(), t=now();
+    try { await env.DB.prepare("INSERT INTO users(id,username,username_key,password_hash,password_salt,created_at,updated_at) VALUES(?,?,?,?,?,?,?)").bind(userId,username,usernameKey,hash,salt,t,t).run(); }
+    catch { return json({error:"That username is unavailable."},409); }
+    return createSession(env,userId);
+  }
+  if(path==="/auth/login" && req.method==="POST") {
+    const body=await req.json<any>().catch(()=>null); if(!body) return json({error:"Invalid JSON"},400);
+    const usernameKey=String(body.username||"").trim().toLowerCase(), password=String(body.password||"");
+    const user=await env.DB.prepare("SELECT id,password_hash,password_salt,status FROM users WHERE username_key=?").bind(usernameKey).first<any>();
+    if(!user||!user.password_hash||user.status!=="active"||await passwordHash(password,user.password_salt)!==user.password_hash) return json({error:"Invalid credentials or account unavailable."},401);
+    return createSession(env,user.id);
+  }
+  if(path==="/auth/logout" && req.method==="POST") {
+    const user=await sessionUser(req,env); if(!user) return json({ok:true});
+    await env.DB.prepare("UPDATE sessions SET revoked_at=? WHERE id=?").bind(now(),user.session_id).run();
+    await audit(env,user.id,"session.logout","session",user.session_id); return json({ok:true});
+  }
+  if(path==="/account" && req.method==="GET") {
+    const user=await sessionUser(req,env); if(!user) return json({error:"Unauthorized"},401);
+    return json({id:user.id,username:user.username,role:user.role,status:user.status});
+  }
+  if(path.startsWith("/creator/") && req.method==="GET") {
+    const actor=await sessionUser(req,env); if(!actor || actor.role!=="creator") return json({error:"Forbidden"},403);
+    if(path==="/creator/overview") {
+      const users=await env.DB.prepare("SELECT COUNT(*) AS total FROM users").first<any>();
+      const active=await env.DB.prepare("SELECT COUNT(*) AS total FROM users WHERE status='active'").first<any>();
+      const banned=await env.DB.prepare("SELECT COUNT(*) AS total FROM users WHERE status='banned'").first<any>();
+      return json({users:users?.total||0,active:active?.total||0,banned:banned?.total||0});
+    }
+    if(path==="/creator/users") {
+      const q=(url.searchParams.get("q")||"").slice(0,40);
+      const rows=await env.DB.prepare("SELECT id,username,role,status,created_at,github_login FROM users WHERE username LIKE ? ORDER BY created_at DESC LIMIT 100").bind("%"+q+"%").all();
+      return json({users:rows.results});
+    }
+    if(path==="/creator/audit") {
+      const rows=await env.DB.prepare("SELECT action,target_type,target_id,details_json,created_at FROM audit_logs ORDER BY created_at DESC LIMIT 100").all();
+      return json({events:rows.results});
+    }
+  }
+  if(path.startsWith("/creator/") && req.method==="POST") {
+    const actor=await sessionUser(req,env); if(!actor || actor.role!=="creator") return json({error:"Forbidden"},403);
+    const body=await req.json<any>().catch(()=>null); if(!body) return json({error:"Invalid JSON"},400);
+    if(path==="/creator/user/status") {
+      const target=String(body.userId||""), status=String(body.status||""), reason=String(body.reason||"").trim().slice(0,500);
+      if(!target||!["active","suspended","banned"].includes(status)||!reason) return json({error:"A target, valid status and reason are required."},400);
+      if(target===actor.id) return json({error:"You cannot change your own account status."},400);
+      const exists=await env.DB.prepare("SELECT id,role FROM users WHERE id=?").bind(target).first<any>();
+      if(!exists) return json({error:"User not found"},404);
+      if(exists.role==="creator") return json({error:"Creator accounts are protected."},403);
+      await env.DB.prepare("UPDATE users SET status=?,updated_at=? WHERE id=?").bind(status,now(),target).run();
+      if(status!=="active") await env.DB.prepare("UPDATE sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL").bind(now(),target).run();
+      await env.DB.prepare("INSERT INTO moderation_actions(id,target_user_id,actor_user_id,action,reason,created_at) VALUES(?,?,?,?,?,?)").bind(id(),target,actor.id,status,reason,now()).run();
+      await audit(env,actor.id,"user."+status,"user",target,{reason}); return json({ok:true});
+    }
+  }
+  return json({error:"Not found"},404);
+}
+async function createSession(env:Env,userId:string) {
+  const token=b64(bytes(32)), t=now(), sessionId=id();
+  await env.DB.prepare("INSERT INTO sessions(id,user_id,token_hash,created_at,expires_at) VALUES(?,?,?,?,?)").bind(sessionId,userId,await digest(token),t,t+60*60*24*30).run();
+  const user=await env.DB.prepare("SELECT id,username,role,status FROM users WHERE id=?").bind(userId).first<any>();
+  return json({token,expiresAt:t+60*60*24*30,user});
+}
+export default { async fetch(req:Request,env:Env) {
+  try { const response=await handler(req,env); const headers=new Headers(response.headers); for(const [k,v] of Object.entries(cors(req,env))) headers.set(k,v); return new Response(response.body,{status:response.status,headers}); }
+  catch { return json({error:"Internal server error"},500); }
+} };
