@@ -1,0 +1,12 @@
+name = "fed-minal-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-25"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "fed-minal"
+database_id = "REPLACE_WITH_CLOUDFLARE_D1_DATABASE_ID"
+
+[vars]
+APP_ORIGIN = "https://github.com/FEDIBETI/FED-MINAL"
+GITHUB_OAUTH_REDIRECT_URI = "https://fed-minal-api.YOUR_SUBDOMAIN.workers.dev/auth/github/callback"
