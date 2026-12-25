@@ -65,7 +65,8 @@ async function handler(req:Request,env:Env):Promise<Response> {
     "/auth/login":{limit:10,scope:"login"},
     "/auth/github/start":{limit:10,scope:"github-start"},
     "/auth/github/callback":{limit:20,scope:"github-callback"},
-    "/reports":{limit:5,scope:"reports"}
+    "/reports":{limit:5,scope:"reports"},
+    "/appeals":{limit:2,scope:"appeals"}
   };
   const rate=rateConfig[path];
   if(rate && (req.method==="POST" || ((path==="/auth/github/start" || path==="/auth/github/callback") && req.method==="GET"))) {
@@ -169,6 +170,20 @@ async function handler(req:Request,env:Env):Promise<Response> {
     await audit(env,user.id,"account.github.unlink","user",user.id);
     return json({ok:true,linked:false});
   }
+  if(path==="/appeals" && req.method==="POST") {
+    const body=await req.json<any>().catch(()=>null); if(!body) return json({error:"Invalid JSON"},400);
+    const usernameKey=String(body.username||"").trim().toLowerCase(), password=String(body.password||""), message=String(body.message||"").trim().slice(0,2000);
+    if(!usernameKey || password.length<12 || message.length<30) return json({error:"Enter your account username, password, and an appeal message of at least 30 characters."},400);
+    const user=await env.DB.prepare("SELECT id,password_hash,password_salt,status FROM users WHERE username_key=?").bind(usernameKey).first<any>();
+    if(!user || !user.password_hash || await passwordHash(password,user.password_salt)!==user.password_hash) return json({error:"Account details could not be verified."},401);
+    if(user.status==="active") return json({error:"Appeals are only available for suspended or banned accounts."},409);
+    const pending=await env.DB.prepare("SELECT id FROM account_appeals WHERE user_id=? AND status IN ('open','reviewing') LIMIT 1").bind(user.id).first<any>();
+    if(pending) return json({error:"You already have an appeal awaiting review."},409);
+    const appealId=id(), t=now();
+    await env.DB.prepare("INSERT INTO account_appeals(id,user_id,message,created_at,updated_at) VALUES(?,?,?,?,?)").bind(appealId,user.id,message,t,t).run();
+    await audit(env,user.id,"account.appeal.created","appeal",appealId);
+    return json({ok:true,appealId},201);
+  }
   if(path==="/reports" && req.method==="POST") {
     const reporter=await sessionUser(req,env); if(!reporter) return json({error:"Sign in to submit a report."},401);
     const body=await req.json<any>().catch(()=>null); if(!body) return json({error:"Invalid JSON"},400);
@@ -204,6 +219,15 @@ async function handler(req:Request,env:Env):Promise<Response> {
         : await env.DB.prepare("SELECT r.id,r.category,r.description,r.status,r.created_at,r.updated_at,reporter.username AS reporter_username,target.username AS target_username FROM user_reports r JOIN users reporter ON reporter.id=r.reporter_user_id JOIN users target ON target.id=r.target_user_id WHERE r.status=? ORDER BY r.created_at DESC LIMIT 100").bind(status).all();
       return json({reports:rows.results});
     }
+    if(path==="/creator/appeals") {
+      const status=(url.searchParams.get("status")||"open").slice(0,16);
+      if(!["open","reviewing","approved","denied","all"].includes(status)) return json({error:"Invalid appeal status."},400);
+      const query="SELECT a.id,a.message,a.status,a.created_at,a.updated_at,u.username FROM account_appeals a JOIN users u ON u.id=a.user_id ";
+      const rows=status==="all"
+        ? await env.DB.prepare(query+"ORDER BY a.created_at DESC LIMIT 100").all()
+        : await env.DB.prepare(query+"WHERE a.status=? ORDER BY a.created_at DESC LIMIT 100").bind(status).all();
+      return json({appeals:rows.results});
+    }
     if(path==="/creator/audit") {
       const rows=await env.DB.prepare("SELECT action,target_type,target_id,details_json,created_at FROM audit_logs ORDER BY created_at DESC LIMIT 100").all();
       return json({events:rows.results});
@@ -212,6 +236,19 @@ async function handler(req:Request,env:Env):Promise<Response> {
   if(path.startsWith("/creator/") && req.method==="POST") {
     const actor=await sessionUser(req,env); if(!actor || actor.role!=="creator") return json({error:"Forbidden"},403);
     const body=await req.json<any>().catch(()=>null); if(!body) return json({error:"Invalid JSON"},400);
+    if(path==="/creator/appeal/review") {
+      const appealId=String(body.appealId||"").trim(), status=String(body.status||"").trim(), note=String(body.note||"").trim().slice(0,1000);
+      if(!appealId || !["reviewing","approved","denied"].includes(status)) return json({error:"An appeal ID and valid review status are required."},400);
+      const appeal=await env.DB.prepare("SELECT id,user_id FROM account_appeals WHERE id=?").bind(appealId).first<any>();
+      if(!appeal) return json({error:"Appeal not found."},404);
+      await env.DB.prepare("UPDATE account_appeals SET status=?,reviewer_user_id=?,review_note=?,updated_at=? WHERE id=?").bind(status,actor.id,note,now(),appealId).run();
+      if(status==="approved") {
+        await env.DB.prepare("UPDATE users SET status='active',updated_at=? WHERE id=?").bind(now(),appeal.user_id).run();
+        await env.DB.prepare("INSERT INTO moderation_actions(id,target_user_id,actor_user_id,action,reason,created_at) VALUES(?,?,?,?,?,?)").bind(id(),appeal.user_id,actor.id,"appeal_approved",note||"Account restored after appeal review.",now()).run();
+      }
+      await audit(env,actor.id,"appeal."+status,"appeal",appealId,{note});
+      return json({ok:true});
+    }
     if(path==="/creator/report/review") {
       const reportId=String(body.reportId||"").trim(), status=String(body.status||"").trim(), note=String(body.note||"").trim().slice(0,1000);
       if(!reportId || !["reviewing","resolved","dismissed"].includes(status)) return json({error:"A report ID and valid review status are required."},400);
