@@ -181,6 +181,26 @@ class MainActivity:ComponentActivity() {
                             log(cmd,if(matches.isEmpty()) "No added projects match: "+query else "Matching projects:\n"+matches.joinToString("\n"){it.fullName+" — "+it.description.ifBlank{"No description"}})
                         }
                     }
+                    cmd.startsWith("/profile info ",true)->{
+                        val creator=cmd.substringAfter("/profile info ").trim().removeSurrounding("\\\"").removeSurrounding("'")
+                        if(creator.isBlank()) log(cmd,"Usage: /profile info Creator")
+                        else launchLookup(cmd) {
+                            val raw=apiGet("/users/"+java.net.URLEncoder.encode(creator,"UTF-8"))
+                                ?: throw IllegalStateException("GitHub profile was not found.")
+                            val user=JSONObject(raw)
+                            "GitHub profile: "+user.optString("login")+"\\nName: "+user.optString("name").ifBlank{"Not provided"}+"\\nBio: "+user.optString("bio").ifBlank{"Not provided"}+"\\nPublic repositories: "+user.optInt("public_repos")+"\\nFollowers: "+user.optInt("followers")+"\\nProfile: "+user.optString("html_url")
+                        }
+                    }
+                    cmd.startsWith("/repo info ",true)->{
+                        val target=cmd.substringAfter("/repo info ").trim()
+                        val fullName=resolveRepositoryTarget(target,projects)
+                        if(fullName==null) log(cmd,"Invalid repository reference. Use Repository from Creator or Creator/Repository.")
+                        else launchLookup(cmd) {
+                            val raw=apiGet("/repos/"+fullName) ?: throw IllegalStateException("Public repository was not found: "+fullName)
+                            val repo=JSONObject(raw)
+                            "Repository: "+repo.optString("full_name")+"\\nDescription: "+repo.optString("description").ifBlank{"Not provided"}+"\\nDefault branch: "+repo.optString("default_branch")+"\\nStars: "+repo.optInt("stargazers_count")+"\\nForks: "+repo.optInt("forks_count")+"\\nOpen issues: "+repo.optInt("open_issues_count")+"\\nVisibility: "+repo.optString("visibility","public")+"\\nURL: "+repo.optString("html_url")
+                        }
+                    }
                     cmd.startsWith("/search repo ",true)->{
                         val target=cmd.substringAfter("/search repo ").trim()
                         val fromIndex=target.lastIndexOf(" from ")
