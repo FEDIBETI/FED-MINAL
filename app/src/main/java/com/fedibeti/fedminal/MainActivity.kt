@@ -341,7 +341,7 @@ class MainActivity:ComponentActivity() {
                             "GitHub API connection successful.\nAccount: "+account.optString("login",OWNER)+"\nPublic repositories: "+account.optInt("public_repos")+"\nProfile: "+account.optString("html_url")+"\nThis checks API access only; it does not change your catalogue."
                         }
                     }
-                    cmd.equals("/info",true)->log(cmd,"FED-MINAL • GitHub project terminal\nOwner: "+OWNER+"\nRelease browsing and APK download commands are enabled.")
+                    cmd.equals("/info",true)->log(cmd,"FED-MINAL • v0.2.0 (development build)\nOwner: "+OWNER+"\nRelease browsing and APK download commands are enabled.")
                     cmd.equals("/engine",true)->log(cmd,if(RustTerminal.available) "Terminal engine: Rust native core\nBridge: JNI\nCommand parsing: native tokenization and syntax validation\nCommand execution: Kotlin Android layer" else "Terminal engine: Kotlin compatibility mode\nRust native core is not available on this device build.")
                     cmd.startsWith("/add repo ",true)->{
                         val rawTarget=cmd.substringAfter("/add repo ").trim()
