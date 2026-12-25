@@ -901,7 +901,23 @@ class MainActivity:ComponentActivity() {
                                 }
                             }
                             HorizontalDivider(color=Color(0xFF23344A))
-                            Text("Total users: "+(creatorStats?.optInt("users")?.toString() ?: "—")+"   Active: "+(creatorStats?.optInt("active")?.toString() ?: "—")+"   Banned: "+(creatorStats?.optInt("banned")?.toString() ?: "—"),color=Color.White,fontSize=13.sp)
+                            Text("PLATFORM ANALYTICS",color=blue,fontSize=11.sp)
+                            Text("Registered users: "+(creatorStats?.optInt("users")?.toString() ?: "—"),color=Color.White,fontSize=14.sp)
+                            Text("Active accounts: "+(creatorStats?.optInt("active")?.toString() ?: "—")+"  •  Suspended: "+(creatorStats?.optInt("suspended")?.toString() ?: "—")+"  •  Banned: "+(creatorStats?.optInt("banned")?.toString() ?: "—"),color=muted,fontSize=12.sp)
+                            Text("New accounts (7 days): "+(creatorStats?.optInt("newUsers7d")?.toString() ?: "—"),color=Color.White,fontSize=13.sp)
+                            Text("Active sessions: "+(creatorStats?.optInt("activeSessions")?.toString() ?: "—"),color=Color.White,fontSize=13.sp)
+                            Text("Reports awaiting review: "+(creatorStats?.optInt("pendingReports")?.toString() ?: "—")+"  •  Appeals: "+(creatorStats?.optInt("pendingAppeals")?.toString() ?: "—"),color=Color.White,fontSize=13.sp)
+                            TextButton(onClick={
+                                if(accountBusy) return@TextButton
+                                accountBusy=true
+                                scope.launch {
+                                    try {
+                                        creatorStats=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/overview","GET",token=accountToken)}
+                                        creatorMessage="Platform analytics refreshed."
+                                    } catch(e:Exception) { creatorMessage=e.message ?: "Could not refresh analytics." }
+                                    finally { accountBusy=false }
+                                }
+                            }) { Text("REFRESH ANALYTICS",color=blue) }
                             HorizontalDivider(color=Color(0xFF23344A))
                             HorizontalDivider(color=Color(0xFF23344A))
                             Text("ACCOUNT APPEALS",color=blue,fontSize=11.sp)
