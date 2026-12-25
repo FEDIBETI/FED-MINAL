@@ -64,3 +64,10 @@ CREATE TABLE IF NOT EXISTS github_oauth_states (
   created_at INTEGER NOT NULL,
   expires_at INTEGER NOT NULL
 );
+
+
+CREATE TABLE IF NOT EXISTS rate_limits (
+  bucket_key TEXT PRIMARY KEY,
+  window_start INTEGER NOT NULL,
+  request_count INTEGER NOT NULL
+);
