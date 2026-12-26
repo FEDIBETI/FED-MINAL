@@ -117,7 +117,7 @@ async function handler(req:Request,env:Env):Promise<Response> {
     return json({authorizationUrl:authorize.toString(),flowId,expiresIn:600});
   }
   if(path==="/auth/github/poll" && req.method==="POST") {
-    if(!await rateLimit(req,env,"github-poll",120,600)) return json({error:"Too many sign-in checks. Try again later."},429);
+    if(!await rateLimit(req,env,"github-poll",450,600)) return json({error:"Too many sign-in checks. Try again later."},429);
     const body=await req.json<any>().catch(()=>null), flowId=String(body?.flowId||"");
     if(!/^[A-Za-z0-9_-]{40,60}$/.test(flowId)) return json({error:"Invalid sign-in flow."},400);
     const flowHash=await digest(flowId), t=now();
@@ -302,7 +302,7 @@ async function handler(req:Request,env:Env):Promise<Response> {
 async function createSession(env:Env,userId:string) {
   const token=b64(bytes(32)), t=now(), sessionId=id();
   await env.DB.prepare("INSERT INTO sessions(id,user_id,token_hash,created_at,expires_at) VALUES(?,?,?,?,?)").bind(sessionId,userId,await digest(token),t,t+60*60*24*30).run();
-  const user=await env.DB.prepare("SELECT id,username,role,status FROM users WHERE id=?").bind(userId).first<any>();
+  const user=await env.DB.prepare("SELECT id,username,role,status,github_login FROM users WHERE id=?").bind(userId).first<any>();
   return json({token,expiresAt:t+60*60*24*30,user});
 }
 export default { async fetch(req:Request,env:Env) {
