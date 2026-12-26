@@ -134,6 +134,7 @@ class MainActivity:ComponentActivity() {
             var creatorReleases by remember { mutableStateOf(listOf<JSONObject>()) }
             var creatorWorkflowRuns by remember { mutableStateOf(listOf<JSONObject>()) }
             var systemBackendStatus by remember { mutableStateOf("Not checked") }
+            var systemDatabaseStatus by remember { mutableStateOf("Not checked") }
             var systemGitHubStatus by remember { mutableStateOf("Not checked") }
             var systemDiagnosticMessage by remember { mutableStateOf("Run diagnostics to check service connectivity.") }
             var systemDiagnosticCheckedAt by remember { mutableStateOf("") }
@@ -1169,6 +1170,8 @@ class MainActivity:ComponentActivity() {
                                 Text("FED-MINAL • v0.2.0 development build",color=Color.White,fontSize=13.sp)
                                 Text("BACKEND API",color=blue,fontSize=10.sp)
                                 Text(systemBackendStatus,color=Color.White,fontSize=12.sp)
+                                Text("DATABASE CONNECTIVITY",color=blue,fontSize=10.sp)
+                                Text(systemDatabaseStatus,color=Color.White,fontSize=12.sp)
                                 Text("GITHUB API",color=blue,fontSize=10.sp)
                                 Text(systemGitHubStatus,color=Color.White,fontSize=12.sp)
                                 Text("LAST CHECK",color=blue,fontSize=10.sp)
@@ -1186,8 +1189,10 @@ class MainActivity:ComponentActivity() {
                                                 try {
                                                     val health=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/health","GET")}
                                                     systemBackendStatus=if(health.optBoolean("ok")) "ONLINE — "+health.optString("service","API responded") else "UNEXPECTED RESPONSE"
+                                                    systemDatabaseStatus=if(health.optString("database")=="connected") "CONNECTED — D1 query succeeded." else "NOT VERIFIED — API did not confirm database connectivity."
                                                 } catch(e:Exception) {
                                                     systemBackendStatus="UNAVAILABLE — "+(e.message ?: "Health check failed.")
+                                                    systemDatabaseStatus="UNAVAILABLE — database connectivity could not be confirmed."
                                                 }
                                             }
                                             try {
