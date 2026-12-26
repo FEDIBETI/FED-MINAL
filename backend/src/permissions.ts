@@ -7,12 +7,13 @@ export type StaffCapability =
   | "reports.review"
   | "users.moderate"
   | "appeals.review"
-  | "staff.manage";
+  | "staff.manage"
+  | "network.manage";
 
 const ROLE_CAPABILITIES: Record<StaffRole, readonly StaffCapability[]> = {
   creator: [
     "dashboard.read", "users.read", "audit.read", "reports.read",
-    "reports.review", "users.moderate", "appeals.review", "staff.manage"
+    "reports.review", "users.moderate", "appeals.review", "staff.manage", "network.manage"
   ],
   admin: [
     "dashboard.read", "users.read", "audit.read", "reports.read",
