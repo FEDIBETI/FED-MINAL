@@ -67,6 +67,17 @@ The catalogue remains opt-in: search results do **not** automatically add projec
 ```
 
 
+## Online accounts and Creator tools (in development)
+
+The v0.2.0 development branch also contains an early online-account foundation:
+
+- Username-and-password registration and login (no email address is collected).
+- GitHub sign-in and linking to an existing FED-MINAL account.
+- Encrypted local storage for the app's account session.
+- A Creator dashboard foundation for account overview, user moderation, reports, appeals, analytics, and audit history.
+
+**Important:** These online-account features are not available to the public yet. The Cloudflare Worker and D1 database have not been deployed or configured, and the GitHub OAuth application credentials and production callback URL still need to be configured. The Creator dashboard and moderation tools are incomplete. Do not treat the current development build as a live account service.
+
 ## GitHub account compatibility
 
 - **v0.1.0:** supports repositories owned by `FEDIBETI` only.
