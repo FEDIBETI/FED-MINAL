@@ -65,7 +65,14 @@ async function audit(env:Env,actor:string|null,action:string,targetType:string|n
 async function handler(req:Request,env:Env):Promise<Response> {
   const url=new URL(req.url), path=url.pathname;
   if(req.method==="OPTIONS") return new Response(null,{status:204,headers:cors(req,env)});
-  if(path==="/health" && req.method==="GET") return json({ok:true,service:"FED-MINAL API"});
+  if(path==="/health" && req.method==="GET") {
+    try {
+      await env.DB.prepare("SELECT 1 AS ok").first();
+      return json({ok:true,service:"FED-MINAL API",database:"connected"});
+    } catch {
+      return json({ok:false,service:"FED-MINAL API",database:"unavailable"},503);
+    }
+  }
   if(await isIpRestricted(req,env)) return json({error:"Requests from this network are restricted."},403);
   const rateConfig:Record<string,{limit:number;scope:string}|undefined>={
     "/auth/register":{limit:5,scope:"register"},
