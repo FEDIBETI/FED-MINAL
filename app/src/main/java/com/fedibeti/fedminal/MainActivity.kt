@@ -133,6 +133,10 @@ class MainActivity:ComponentActivity() {
             var creatorStaff by remember { mutableStateOf(listOf<JSONObject>()) }
             var creatorReleases by remember { mutableStateOf(listOf<JSONObject>()) }
             var creatorWorkflowRuns by remember { mutableStateOf(listOf<JSONObject>()) }
+            var systemBackendStatus by remember { mutableStateOf("Not checked") }
+            var systemGitHubStatus by remember { mutableStateOf("Not checked") }
+            var systemDiagnosticMessage by remember { mutableStateOf("Run diagnostics to check service connectivity.") }
+            var systemDiagnosticCheckedAt by remember { mutableStateOf("") }
             var showNetworkConfirm by remember { mutableStateOf(false) }
             var networkTargetUser by remember { mutableStateOf<JSONObject?>(null) }
             var networkDurationHours by remember { mutableStateOf("24") }
@@ -967,6 +971,9 @@ class MainActivity:ComponentActivity() {
                                     TextButton(onClick={staffDashboardTab="STAFF"},modifier=Modifier.weight(1f)) { Text("STAFF",color=if(staffDashboardTab=="STAFF") blue else muted,fontSize=9.sp) }
                                     TextButton(onClick={staffDashboardTab="RELEASES"},modifier=Modifier.weight(1f)) { Text("RELEASES",color=if(staffDashboardTab=="RELEASES") blue else muted,fontSize=9.sp) }
                                 }
+                                if(staffIsCreator) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(2.dp)) {
+                                    TextButton(onClick={staffDashboardTab="SYSTEM"},modifier=Modifier.weight(1f)) { Text("SYSTEM",color=if(staffDashboardTab=="SYSTEM") blue else muted,fontSize=9.sp) }
+                                }
                             }
                             HorizontalDivider(color=Color(0xFF23344A))
                             if(staffCanViewOverview && staffDashboardTab=="OVERVIEW") {
@@ -1154,6 +1161,52 @@ class MainActivity:ComponentActivity() {
                                         }) { Text("OPEN WORKFLOW",color=blue,fontSize=10.sp) }
                                     }
                                 }
+                            }
+                            if(staffIsCreator && staffDashboardTab=="SYSTEM") {
+                                Text("SYSTEM & PLATFORM DIAGNOSTICS",color=blue,fontSize=11.sp)
+                                Text("Read-only checks for the configured API endpoint and GitHub public API. These checks do not expose secrets or change server settings.",color=muted,fontSize=11.sp)
+                                Text("APP VERSION",color=blue,fontSize=10.sp)
+                                Text("FED-MINAL • v0.2.0 development build",color=Color.White,fontSize=13.sp)
+                                Text("BACKEND API",color=blue,fontSize=10.sp)
+                                Text(systemBackendStatus,color=Color.White,fontSize=12.sp)
+                                Text("GITHUB API",color=blue,fontSize=10.sp)
+                                Text(systemGitHubStatus,color=Color.White,fontSize=12.sp)
+                                Text("LAST CHECK",color=blue,fontSize=10.sp)
+                                Text(systemDiagnosticCheckedAt.ifBlank{"Not checked yet"},color=muted,fontSize=11.sp)
+                                TextButton(onClick={
+                                    if(accountBusy) return@TextButton
+                                    accountBusy=true
+                                    systemDiagnosticMessage="Running connectivity checks..."
+                                    scope.launch {
+                                        val checked=java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss",java.util.Locale.US).format(java.util.Date())
+                                        try {
+                                            if(accountBaseUrl.isBlank()) {
+                                                systemBackendStatus="NOT CONFIGURED — set the HTTPS backend URL in Settings → Account."
+                                            } else {
+                                                try {
+                                                    val health=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/health","GET")}
+                                                    systemBackendStatus=if(health.optBoolean("ok")) "ONLINE — "+health.optString("service","API responded") else "UNEXPECTED RESPONSE"
+                                                } catch(e:Exception) {
+                                                    systemBackendStatus="UNAVAILABLE — "+(e.message ?: "Health check failed.")
+                                                }
+                                            }
+                                            try {
+                                                val github=withContext(Dispatchers.IO){apiGet("/repos/FEDIBETI/FED-MINAL")}
+                                                systemGitHubStatus=if(!github.isNullOrBlank() && runCatching{JSONObject(github).optString("full_name")=="FEDIBETI/FED-MINAL"}.getOrDefault(false)) "ONLINE — repository API responded." else "UNAVAILABLE — unexpected response."
+                                            } catch(e:Exception) {
+                                                systemGitHubStatus="UNAVAILABLE — "+(e.message ?: "GitHub API check failed.")
+                                            }
+                                            systemDiagnosticCheckedAt=checked
+                                            systemDiagnosticMessage="Diagnostics complete. Backend health confirms the API endpoint responds; it does not verify D1 migrations or OAuth configuration."
+                                        } finally {
+                                            accountBusy=false
+                                        }
+                                    }
+                                },enabled=!accountBusy) { Text(if(accountBusy) "CHECKING..." else "RUN DIAGNOSTICS",color=blue) }
+                                Text(systemDiagnosticMessage,color=muted,fontSize=11.sp)
+                                HorizontalDivider(color=Color(0xFF23344A))
+                                Text("CONFIGURATION NOTES",color=blue,fontSize=10.sp)
+                                Text("• Backend health is a lightweight endpoint check, not a database or migration test.\n• GitHub status checks public repository API access only.\n• Cloudflare secrets, OAuth credentials, database IDs and tokens are never displayed here.\n• Maintenance mode and live configuration editing are not available yet.",color=muted,fontSize=11.sp)
                             }
                             if(staffIsCreator && staffDashboardTab=="STAFF") {
                                 Text("STAFF & PERMISSIONS",color=blue,fontSize=11.sp)
