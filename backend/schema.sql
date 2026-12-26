@@ -39,11 +39,19 @@ CREATE TABLE IF NOT EXISTS ip_restrictions (
   id TEXT PRIMARY KEY,
   ip_hash TEXT NOT NULL,
   actor_user_id TEXT NOT NULL REFERENCES users(id),
+  target_user_id TEXT REFERENCES users(id),
   reason TEXT NOT NULL,
   expires_at INTEGER,
   created_at INTEGER NOT NULL,
   revoked_at INTEGER
 );
+
+CREATE TABLE IF NOT EXISTS user_networks (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  ip_hash TEXT NOT NULL,
+  last_seen_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS user_networks_last_seen_idx ON user_networks(last_seen_at);
 
 CREATE TABLE IF NOT EXISTS audit_logs (
   id TEXT PRIMARY KEY,
