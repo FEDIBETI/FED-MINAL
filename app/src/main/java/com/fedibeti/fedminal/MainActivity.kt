@@ -127,6 +127,10 @@ class MainActivity:ComponentActivity() {
             var creatorReports by remember { mutableStateOf(listOf<JSONObject>()) }
             var creatorAppeals by remember { mutableStateOf(listOf<JSONObject>()) }
             var creatorAudit by remember { mutableStateOf(listOf<JSONObject>()) }
+            var creatorNetworks by remember { mutableStateOf(listOf<JSONObject>()) }
+            var showNetworkConfirm by remember { mutableStateOf(false) }
+            var networkTargetUser by remember { mutableStateOf<JSONObject?>(null) }
+            var networkDurationHours by remember { mutableStateOf("24") }
             var creatorStats by remember { mutableStateOf<JSONObject?>(null) }
             var creatorMessage by remember { mutableStateOf("") }
             var showReportForm by remember { mutableStateOf(false) }
@@ -283,6 +287,9 @@ class MainActivity:ComponentActivity() {
                                             val appeals=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/appeals?status=open","GET",token=accountToken)}
                                             val appealArray=appeals.optJSONArray("appeals")
                                             creatorAppeals=if(appealArray==null) emptyList() else (0 until appealArray.length()).mapNotNull{appealArray.optJSONObject(it)}
+                                            val networks=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/networks","GET",token=accountToken)}
+                                            val networkArray=networks.optJSONArray("restrictions")
+                                            creatorNetworks=if(networkArray==null) emptyList() else (0 until networkArray.length()).mapNotNull{networkArray.optJSONObject(it)}
                                         }
                                         creatorMessage=role.uppercase()+" dashboard loaded."
                                     } else log(cmd,"This account does not have staff dashboard access.")
@@ -1066,6 +1073,45 @@ class MainActivity:ComponentActivity() {
                                     }
                                 }
                             }
+                            if(staffIsCreator) {
+                                HorizontalDivider(color=Color(0xFF23344A))
+                                Text("NETWORK RESTRICTIONS",color=blue,fontSize=11.sp)
+                                Text("Only hashed network identifiers are stored or used. A restriction can also affect other people sharing that Wi-Fi, mobile carrier, workplace, school, or VPN connection. Restrictions expire automatically within 30 days.",color=muted,fontSize=11.sp)
+                                TextButton(onClick={
+                                    if(accountBusy) return@TextButton
+                                    accountBusy=true
+                                    scope.launch {
+                                        try {
+                                            val result=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/networks","GET",token=accountToken)}
+                                            val array=result.optJSONArray("restrictions")
+                                            creatorNetworks=if(array==null) emptyList() else (0 until array.length()).mapNotNull{array.optJSONObject(it)}
+                                            creatorMessage="Network restrictions refreshed."
+                                        } catch(e:Exception) { creatorMessage=e.message ?: "Could not load network restrictions." }
+                                        finally { accountBusy=false }
+                                    }
+                                }) { Text("REFRESH RESTRICTIONS",color=blue) }
+                                if(creatorNetworks.isEmpty()) Text("No active network restrictions.",color=muted,fontSize=12.sp)
+                                creatorNetworks.forEach { restriction ->
+                                    Column(Modifier.fillMaxWidth().background(panel,RoundedCornerShape(10.dp)).padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                                        Text("Target: "+restriction.optString("username"),color=Color.White,fontSize=13.sp)
+                                        Text(restriction.optString("reason"),color=muted,fontSize=11.sp)
+                                        Text("Expires: "+restriction.optLong("expires_at").let{if(it>0) java.text.SimpleDateFormat("yyyy-MM-dd HH:mm",java.util.Locale.US).format(java.util.Date(it*1000)) else "Unknown"},color=muted,fontSize=10.sp)
+                                        TextButton(onClick={
+                                            if(accountBusy) return@TextButton
+                                            if(creatorReason.trim().length<5) { creatorMessage="Enter a revocation reason (at least 5 characters) in the Moderation reason field."; return@TextButton }
+                                            accountBusy=true
+                                            scope.launch {
+                                                try {
+                                                    withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/network/revoke","POST",JSONObject().put("restrictionId",restriction.optString("id")).put("reason",creatorReason.trim()),accountToken)}
+                                                    creatorNetworks=creatorNetworks.filterNot{it.optString("id")==restriction.optString("id")}
+                                                    creatorMessage="Network restriction revoked."
+                                                } catch(e:Exception) { creatorMessage=e.message ?: "Could not revoke restriction." }
+                                                finally { accountBusy=false }
+                                            }
+                                        }) { Text("REVOKE",color=blue,fontSize=10.sp) }
+                                    }
+                                }
+                            }
                             if(staffCanManageUsers) {
                             Text("USER MANAGEMENT",color=blue,fontSize=11.sp)
                             OutlinedTextField(value=creatorSearch,onValueChange={creatorSearch=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Search username")})
@@ -1089,6 +1135,9 @@ class MainActivity:ComponentActivity() {
                                     Text(user.optString("username"),color=Color.White,fontSize=14.sp)
                                     Text(user.optString("role")+" • "+user.optString("status")+" • "+user.optString("github_login"),color=muted,fontSize=11.sp)
                                     Text("Account ID: "+user.optString("id"),color=muted,fontSize=10.sp)
+                                    if(staffIsCreator && user.optString("role")!="creator") {
+                                        TextButton(onClick={networkTargetUser=user;networkDurationHours="24";showNetworkConfirm=true}) { Text("RESTRICT NETWORK",color=Color(0xFFFFB86B),fontSize=10.sp) }
+                                    }
                                     Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                                         if(staffIsCreator) listOf("user","moderator","admin").forEach { role ->
                                             TextButton(onClick={
@@ -1136,6 +1185,41 @@ class MainActivity:ComponentActivity() {
                             Text("The backend checks every status change and records it in the audit log. Creator accounts are protected.",color=muted,fontSize=11.sp)
                         }
                     }
+                }
+                if(showNetworkConfirm && networkTargetUser!=null) {
+                    AlertDialog(
+                        onDismissRequest={showNetworkConfirm=false;networkTargetUser=null},
+                        title={Text("Restrict this network?",color=Color.White)},
+                        text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                            Text("This uses the account's most recently observed network. Other people sharing the same Wi-Fi, mobile carrier, school, workplace, or VPN may also be affected. Raw IP addresses are not shown.",color=muted,fontSize=12.sp)
+                            Text("Target: "+networkTargetUser?.optString("username").orEmpty(),color=Color.White,fontSize=12.sp)
+                            OutlinedTextField(value=networkDurationHours,onValueChange={networkDurationHours=it.filter{ch->ch.isDigit()}.take(3)},singleLine=true,label={Text("Duration in hours (1–720)")})
+                            Text("Enter a reason of at least 10 characters in the Moderation reason field before confirming.",color=muted,fontSize=11.sp)
+                        }},
+                        confirmButton={TextButton(onClick={
+                            val duration=networkDurationHours.toIntOrNull()
+                            if(creatorReason.trim().length<10) creatorMessage="Enter a network restriction reason of at least 10 characters first."
+                            else if(duration==null || duration !in 1..720) creatorMessage="Duration must be between 1 and 720 hours."
+                            else if(accountBusy) creatorMessage="Please wait for the current request."
+                            else {
+                                val target=networkTargetUser
+                                accountBusy=true
+                                scope.launch {
+                                    try {
+                                        withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/network/restrict","POST",JSONObject().put("userId",target?.optString("id")).put("reason",creatorReason.trim()).put("durationHours",duration).put("confirmSharedNetworkImpact",true),accountToken)}
+                                        val refreshed=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/networks","GET",token=accountToken)}
+                                        val array=refreshed.optJSONArray("restrictions")
+                                        creatorNetworks=if(array==null) emptyList() else (0 until array.length()).mapNotNull{array.optJSONObject(it)}
+                                        creatorMessage="Temporary network restriction created. It expires automatically."
+                                        showNetworkConfirm=false
+                                        networkTargetUser=null
+                                    } catch(e:Exception) { creatorMessage=e.message ?: "Could not create network restriction." }
+                                    finally { accountBusy=false }
+                                }
+                            }
+                        }) { Text("CONFIRM RESTRICTION",color=Color(0xFFFFB86B)) }},
+                        dismissButton={TextButton(onClick={showNetworkConfirm=false;networkTargetUser=null}){Text("CANCEL",color=blue)}}
+                    )
                 }
                 if(showAccount) {
                     Dialog(onDismissRequest={showAccount=false},properties=DialogProperties(usePlatformDefaultWidth=false)) {
@@ -1251,6 +1335,9 @@ class MainActivity:ComponentActivity() {
                                                     val appeals=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/appeals?status=open","GET",token=accountToken)}
                                                     val appealArray=appeals.optJSONArray("appeals")
                                                     creatorAppeals=if(appealArray==null) emptyList() else (0 until appealArray.length()).mapNotNull{appealArray.optJSONObject(it)}
+                                                    val networks=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/networks","GET",token=accountToken)}
+                                                    val networkArray=networks.optJSONArray("restrictions")
+                                                    creatorNetworks=if(networkArray==null) emptyList() else (0 until networkArray.length()).mapNotNull{networkArray.optJSONObject(it)}
                                                 }
                                                 creatorMessage=role.uppercase()+" staff data loaded."
                                             } catch(e:Exception) { creatorMessage=e.message ?: "Could not load Creator data." }
