@@ -121,6 +121,7 @@ class MainActivity:ComponentActivity() {
             var accountMessage by remember { mutableStateOf("Configure the deployed backend URL to use online accounts.") }
             var accountBusy by remember { mutableStateOf(false) }
             var showCreatorDashboard by remember { mutableStateOf(false) }
+            var staffDashboardTab by remember { mutableStateOf("OVERVIEW") }
             var creatorSearch by remember { mutableStateOf("") }
             var creatorReason by remember { mutableStateOf("") }
             var creatorUsers by remember { mutableStateOf(listOf<JSONObject>()) }
@@ -945,7 +946,19 @@ class MainActivity:ComponentActivity() {
                                 Spacer(Modifier.weight(1f))
                                 TextButton(onClick={showCreatorDashboard=false}) { Text("CLOSE",color=blue) }
                             }
-                            if(staffCanViewOverview) {
+                            Column(verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(2.dp)) {
+                                    if(staffCanViewOverview) TextButton(onClick={staffDashboardTab="OVERVIEW"},modifier=Modifier.weight(1f)) { Text("OVERVIEW",color=if(staffDashboardTab=="OVERVIEW") blue else muted,fontSize=9.sp) }
+                                    if(staffCanManageUsers) TextButton(onClick={staffDashboardTab="USERS"},modifier=Modifier.weight(1f)) { Text("USERS",color=if(staffDashboardTab=="USERS") blue else muted,fontSize=9.sp) }
+                                    TextButton(onClick={staffDashboardTab="REPORTS"},modifier=Modifier.weight(1f)) { Text("REPORTS",color=if(staffDashboardTab=="REPORTS") blue else muted,fontSize=9.sp) }
+                                }
+                                if(staffIsCreator) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(2.dp)) {
+                                    TextButton(onClick={staffDashboardTab="APPEALS"},modifier=Modifier.weight(1f)) { Text("APPEALS",color=if(staffDashboardTab=="APPEALS") blue else muted,fontSize=9.sp) }
+                                    TextButton(onClick={staffDashboardTab="NETWORKS"},modifier=Modifier.weight(1f)) { Text("NETWORKS",color=if(staffDashboardTab=="NETWORKS") blue else muted,fontSize=9.sp) }
+                                }
+                            }
+                            HorizontalDivider(color=Color(0xFF23344A))
+                            if(staffCanViewOverview && staffDashboardTab=="OVERVIEW") {
                             Text("OVERVIEW",color=blue,fontSize=11.sp)
                             Text("SECURITY & AUDIT LOG",color=blue,fontSize=11.sp)
                             Text("Recent account and moderation events. Raw IP addresses are not displayed.",color=muted,fontSize=11.sp)
@@ -992,7 +1005,7 @@ class MainActivity:ComponentActivity() {
                             }) { Text("REFRESH ANALYTICS",color=blue) }
                             HorizontalDivider(color=Color(0xFF23344A))
                             }
-                            if(staffIsCreator) {
+                            if(staffIsCreator && staffDashboardTab=="APPEALS") {
                             HorizontalDivider(color=Color(0xFF23344A))
                             Text("ACCOUNT APPEALS",color=blue,fontSize=11.sp)
                             TextButton(onClick={
@@ -1034,6 +1047,7 @@ class MainActivity:ComponentActivity() {
                             }
                             }
                             HorizontalDivider(color=Color(0xFF23344A))
+                            if(staffDashboardTab=="REPORTS") {
                             Text("OPEN REPORTS",color=blue,fontSize=11.sp)
                             TextButton(onClick={
                                 if(accountBusy) return@TextButton
@@ -1073,7 +1087,8 @@ class MainActivity:ComponentActivity() {
                                     }
                                 }
                             }
-                            if(staffIsCreator) {
+                            }
+                            if(staffIsCreator && staffDashboardTab=="NETWORKS") {
                                 HorizontalDivider(color=Color(0xFF23344A))
                                 Text("NETWORK RESTRICTIONS",color=blue,fontSize=11.sp)
                                 Text("Only hashed network identifiers are stored or used. A restriction can also affect other people sharing that Wi-Fi, mobile carrier, workplace, school, or VPN connection. Restrictions expire automatically within 30 days.",color=muted,fontSize=11.sp)
@@ -1112,7 +1127,7 @@ class MainActivity:ComponentActivity() {
                                     }
                                 }
                             }
-                            if(staffCanManageUsers) {
+                            if(staffCanManageUsers && staffDashboardTab=="USERS") {
                             Text("USER MANAGEMENT",color=blue,fontSize=11.sp)
                             OutlinedTextField(value=creatorSearch,onValueChange={creatorSearch=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Search username")})
                             Button(onClick={
