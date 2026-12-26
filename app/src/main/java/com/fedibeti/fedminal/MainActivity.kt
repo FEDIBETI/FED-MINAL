@@ -929,11 +929,16 @@ class MainActivity:ComponentActivity() {
                 if(showCreatorDashboard) {
                     Dialog(onDismissRequest={showCreatorDashboard=false},properties=DialogProperties(usePlatformDefaultWidth=false)) {
                         Column(Modifier.fillMaxSize().padding(14.dp).background(bg,RoundedCornerShape(20.dp)).verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                            val staffRole=accountInfo?.optString("role").orEmpty()
+                            val staffIsCreator=staffRole=="creator"
+                            val staffCanManageUsers=staffRole=="creator" || staffRole=="admin"
+                            val staffCanViewOverview=staffCanManageUsers
                             Row(verticalAlignment=Alignment.CenterVertically) {
                                 Text((accountInfo?.optString("role")?.uppercase() ?: "STAFF")+" DASHBOARD",color=Color.White,fontSize=20.sp,fontFamily=FontFamily.Monospace)
                                 Spacer(Modifier.weight(1f))
                                 TextButton(onClick={showCreatorDashboard=false}) { Text("CLOSE",color=blue) }
                             }
+                            if(staffCanViewOverview) {
                             Text("OVERVIEW",color=blue,fontSize=11.sp)
                             Text("SECURITY & AUDIT LOG",color=blue,fontSize=11.sp)
                             Text("Recent account and moderation events. Raw IP addresses are not displayed.",color=muted,fontSize=11.sp)
@@ -979,6 +984,8 @@ class MainActivity:ComponentActivity() {
                                 }
                             }) { Text("REFRESH ANALYTICS",color=blue) }
                             HorizontalDivider(color=Color(0xFF23344A))
+                            }
+                            if(staffIsCreator) {
                             HorizontalDivider(color=Color(0xFF23344A))
                             Text("ACCOUNT APPEALS",color=blue,fontSize=11.sp)
                             TextButton(onClick={
@@ -1017,6 +1024,7 @@ class MainActivity:ComponentActivity() {
                                         }
                                     }
                                 }
+                            }
                             }
                             HorizontalDivider(color=Color(0xFF23344A))
                             Text("OPEN REPORTS",color=blue,fontSize=11.sp)
@@ -1058,6 +1066,7 @@ class MainActivity:ComponentActivity() {
                                     }
                                 }
                             }
+                            if(staffCanManageUsers) {
                             Text("USER MANAGEMENT",color=blue,fontSize=11.sp)
                             OutlinedTextField(value=creatorSearch,onValueChange={creatorSearch=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Search username")})
                             Button(onClick={
@@ -1081,7 +1090,7 @@ class MainActivity:ComponentActivity() {
                                     Text(user.optString("role")+" • "+user.optString("status")+" • "+user.optString("github_login"),color=muted,fontSize=11.sp)
                                     Text("Account ID: "+user.optString("id"),color=muted,fontSize=10.sp)
                                     Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                                        listOf("user","moderator","admin").forEach { role ->
+                                        if(staffIsCreator) listOf("user","moderator","admin").forEach { role ->
                                             TextButton(onClick={
                                                 if(accountBusy) return@TextButton
                                                 if(creatorReason.trim().length<5) { creatorMessage="Enter a reason (at least 5 characters) first."; return@TextButton }
@@ -1120,6 +1129,7 @@ class MainActivity:ComponentActivity() {
                                         }
                                     }
                                 }
+                            }
                             }
                             if(accountBusy) LinearProgressIndicator(modifier=Modifier.fillMaxWidth(),color=blue)
                             Text(creatorMessage,color=muted,fontSize=12.sp)
