@@ -129,6 +129,7 @@ class MainActivity:ComponentActivity() {
             var creatorAppeals by remember { mutableStateOf(listOf<JSONObject>()) }
             var creatorAudit by remember { mutableStateOf(listOf<JSONObject>()) }
             var creatorNetworks by remember { mutableStateOf(listOf<JSONObject>()) }
+            var creatorSessions by remember { mutableStateOf(listOf<JSONObject>()) }
             var showNetworkConfirm by remember { mutableStateOf(false) }
             var networkTargetUser by remember { mutableStateOf<JSONObject?>(null) }
             var networkDurationHours by remember { mutableStateOf("24") }
@@ -292,6 +293,9 @@ class MainActivity:ComponentActivity() {
                                             val networks=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/networks","GET",token=accountToken)}
                                             val networkArray=networks.optJSONArray("restrictions")
                                             creatorNetworks=if(networkArray==null) emptyList() else (0 until networkArray.length()).mapNotNull{networkArray.optJSONObject(it)}
+                                            val sessions=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/sessions","GET",token=accountToken)}
+                                            val sessionArray=sessions.optJSONArray("sessions")
+                                            creatorSessions=if(sessionArray==null) emptyList() else (0 until sessionArray.length()).mapNotNull{sessionArray.optJSONObject(it)}
                                         }
                                         creatorMessage=role.uppercase()+" dashboard loaded."
                                     } else log(cmd,"This account does not have staff dashboard access.")
@@ -956,6 +960,7 @@ class MainActivity:ComponentActivity() {
                                 if(staffIsCreator) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(2.dp)) {
                                     TextButton(onClick={staffDashboardTab="APPEALS"},modifier=Modifier.weight(1f)) { Text("APPEALS",color=if(staffDashboardTab=="APPEALS") blue else muted,fontSize=9.sp) }
                                     TextButton(onClick={staffDashboardTab="NETWORKS"},modifier=Modifier.weight(1f)) { Text("NETWORKS",color=if(staffDashboardTab=="NETWORKS") blue else muted,fontSize=9.sp) }
+                                    TextButton(onClick={staffDashboardTab="SECURITY"},modifier=Modifier.weight(1f)) { Text("SECURITY",color=if(staffDashboardTab=="SECURITY") blue else muted,fontSize=9.sp) }
                                 }
                             }
                             HorizontalDivider(color=Color(0xFF23344A))
@@ -1088,6 +1093,45 @@ class MainActivity:ComponentActivity() {
                                     }
                                 }
                             }
+                            }
+                            if(staffIsCreator && staffDashboardTab=="SECURITY") {
+                                Text("ACTIVE SESSIONS",color=blue,fontSize=11.sp)
+                                Text("Review signed-in sessions and revoke all active sessions for a selected non-Creator account. No raw IP addresses or device fingerprints are collected here.",color=muted,fontSize=11.sp)
+                                OutlinedTextField(value=creatorReason,onValueChange={creatorReason=it},modifier=Modifier.fillMaxWidth(),label={Text("Security action reason")},placeholder={Text("At least 10 characters required")})
+                                TextButton(onClick={
+                                    if(accountBusy) return@TextButton
+                                    accountBusy=true
+                                    scope.launch {
+                                        try {
+                                            val result=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/sessions","GET",token=accountToken)}
+                                            val array=result.optJSONArray("sessions")
+                                            creatorSessions=if(array==null) emptyList() else (0 until array.length()).mapNotNull{array.optJSONObject(it)}
+                                            creatorMessage="Active sessions refreshed."
+                                        } catch(e:Exception) { creatorMessage=e.message ?: "Could not load sessions." }
+                                        finally { accountBusy=false }
+                                    }
+                                }) { Text("REFRESH SESSIONS",color=blue) }
+                                if(creatorSessions.isEmpty()) Text("No active sessions listed.",color=muted,fontSize=12.sp)
+                                creatorSessions.forEach { session ->
+                                    Column(Modifier.fillMaxWidth().background(panel,RoundedCornerShape(10.dp)).padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                                        Text(session.optString("username")+" • "+session.optString("role"),color=Color.White,fontSize=13.sp)
+                                        Text("Created: "+session.optLong("created_at").let{java.text.SimpleDateFormat("yyyy-MM-dd HH:mm",java.util.Locale.US).format(java.util.Date(it*1000))},color=muted,fontSize=10.sp)
+                                        Text("Expires: "+session.optLong("expires_at").let{java.text.SimpleDateFormat("yyyy-MM-dd HH:mm",java.util.Locale.US).format(java.util.Date(it*1000))},color=muted,fontSize=10.sp)
+                                        TextButton(onClick={
+                                            if(accountBusy) return@TextButton
+                                            if(creatorReason.trim().length<10) { creatorMessage="Enter a reason of at least 10 characters."; return@TextButton }
+                                            accountBusy=true
+                                            scope.launch {
+                                                try {
+                                                    val result=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/session/revoke","POST",JSONObject().put("userId",session.optString("user_id")).put("reason",creatorReason.trim()),accountToken)}
+                                                    creatorSessions=creatorSessions.filterNot{it.optString("user_id")==session.optString("user_id")}
+                                                    creatorMessage="Revoked "+result.optInt("revokedCount")+" active session(s) for "+session.optString("username")+"."
+                                                } catch(e:Exception) { creatorMessage=e.message ?: "Could not revoke sessions." }
+                                                finally { accountBusy=false }
+                                            }
+                                        }) { Text("REVOKE ALL USER SESSIONS",color=Color(0xFFFFB86B),fontSize=10.sp) }
+                                    }
+                                }
                             }
                             if(staffIsCreator && staffDashboardTab=="NETWORKS") {
                                 HorizontalDivider(color=Color(0xFF23344A))
@@ -1355,6 +1399,9 @@ class MainActivity:ComponentActivity() {
                                                     val networks=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/networks","GET",token=accountToken)}
                                                     val networkArray=networks.optJSONArray("restrictions")
                                                     creatorNetworks=if(networkArray==null) emptyList() else (0 until networkArray.length()).mapNotNull{networkArray.optJSONObject(it)}
+                                                    val sessions=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/sessions","GET",token=accountToken)}
+                                                    val sessionArray=sessions.optJSONArray("sessions")
+                                                    creatorSessions=if(sessionArray==null) emptyList() else (0 until sessionArray.length()).mapNotNull{sessionArray.optJSONObject(it)}
                                                 }
                                                 creatorMessage=role.uppercase()+" staff data loaded."
                                             } catch(e:Exception) { creatorMessage=e.message ?: "Could not load Creator data." }
