@@ -1074,6 +1074,25 @@ class MainActivity:ComponentActivity() {
                                     Text(user.optString("role")+" • "+user.optString("status")+" • "+user.optString("github_login"),color=muted,fontSize=11.sp)
                                     Text("Account ID: "+user.optString("id"),color=muted,fontSize=10.sp)
                                     Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                                        listOf("user","moderator","admin").forEach { role ->
+                                            TextButton(onClick={
+                                                if(accountBusy) return@TextButton
+                                                if(creatorReason.trim().length<5) { creatorMessage="Enter a reason (at least 5 characters) first."; return@TextButton }
+                                                accountBusy=true
+                                                scope.launch {
+                                                    try {
+                                                        withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/user/role","POST",JSONObject().put("userId",user.optString("id")).put("role",role).put("reason",creatorReason.trim()),accountToken)}
+                                                        creatorMessage=user.optString("username")+" role changed to "+role+". Their sessions were revoked."
+                                                        val refreshed=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/users?q="+java.net.URLEncoder.encode(creatorSearch,"UTF-8"),"GET",token=accountToken)}
+                                                        val array=refreshed.optJSONArray("users")
+                                                        creatorUsers=if(array==null) emptyList() else (0 until array.length()).mapNotNull{array.optJSONObject(it)}
+                                                    } catch(e:Exception) { creatorMessage=e.message ?: "Role change failed." }
+                                                    finally { accountBusy=false }
+                                                }
+                                            }) { Text(role.uppercase(),color=if(role=="admin") Color(0xFFFFB86B) else blue,fontSize=9.sp) }
+                                        }
+                                    }
+                                    Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                                         listOf("suspended","banned","active").forEach { status ->
                                             TextButton(onClick={
                                                 if(accountBusy) return@TextButton
