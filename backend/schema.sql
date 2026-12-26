@@ -61,9 +61,18 @@ CREATE TABLE IF NOT EXISTS github_oauth_states (
   verifier TEXT NOT NULL,
   intent TEXT NOT NULL DEFAULT 'login' CHECK (intent IN ('login','link')),
   user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+  flow_hash TEXT,
   created_at INTEGER NOT NULL,
   expires_at INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS github_oauth_handoffs (
+  flow_hash TEXT PRIMARY KEY,
+  user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+  expires_at INTEGER NOT NULL,
+  completed_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS github_oauth_handoffs_expiry_idx ON github_oauth_handoffs(expires_at);
 
 
 CREATE TABLE IF NOT EXISTS rate_limits (
