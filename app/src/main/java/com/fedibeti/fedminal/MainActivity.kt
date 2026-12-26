@@ -1222,24 +1222,31 @@ class MainActivity:ComponentActivity() {
                                         accountBusy=true
                                         scope.launch {
                                             try {
-                                                creatorStats=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/overview","GET",token=accountToken)}
-                                                val result=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/users","GET",token=accountToken)}
-                                                val array=result.optJSONArray("users")
-                                                creatorUsers=if(array==null) emptyList() else (0 until array.length()).mapNotNull{array.optJSONObject(it)}
+                                                val role=accountInfo?.optString("role").orEmpty()
+                                                if(role!="moderator") {
+                                                    creatorStats=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/overview","GET",token=accountToken)}
+                                                    val audit=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/audit","GET",token=accountToken)}
+                                                    val auditArray=audit.optJSONArray("events")
+                                                    creatorAudit=if(auditArray==null) emptyList() else (0 until auditArray.length()).mapNotNull{auditArray.optJSONObject(it)}
+                                                }
+                                                if(role=="creator" || role=="admin") {
+                                                    val result=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/users","GET",token=accountToken)}
+                                                    val array=result.optJSONArray("users")
+                                                    creatorUsers=if(array==null) emptyList() else (0 until array.length()).mapNotNull{array.optJSONObject(it)}
+                                                }
                                                 val reports=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/reports?status=open","GET",token=accountToken)}
                                                 val reportArray=reports.optJSONArray("reports")
                                                 creatorReports=if(reportArray==null) emptyList() else (0 until reportArray.length()).mapNotNull{reportArray.optJSONObject(it)}
-                                                val appeals=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/appeals?status=open","GET",token=accountToken)}
-                                                val appealArray=appeals.optJSONArray("appeals")
-                                                creatorAppeals=if(appealArray==null) emptyList() else (0 until appealArray.length()).mapNotNull{appealArray.optJSONObject(it)}
-                                                val audit=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/audit","GET",token=accountToken)}
-                                                val auditArray=audit.optJSONArray("events")
-                                                creatorAudit=if(auditArray==null) emptyList() else (0 until auditArray.length()).mapNotNull{auditArray.optJSONObject(it)}
-                                                creatorMessage="Creator data loaded."
+                                                if(role=="creator") {
+                                                    val appeals=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/appeals?status=open","GET",token=accountToken)}
+                                                    val appealArray=appeals.optJSONArray("appeals")
+                                                    creatorAppeals=if(appealArray==null) emptyList() else (0 until appealArray.length()).mapNotNull{appealArray.optJSONObject(it)}
+                                                }
+                                                creatorMessage=role.uppercase()+" staff data loaded."
                                             } catch(e:Exception) { creatorMessage=e.message ?: "Could not load Creator data." }
                                             finally { accountBusy=false }
                                         }
-                                    },modifier=Modifier.fillMaxWidth()) { Text("OPEN CREATOR DASHBOARD") }
+                                    },modifier=Modifier.fillMaxWidth()) { Text("OPEN STAFF DASHBOARD") }
                                 }
                                 OutlinedButton(onClick={
                                     showAccount=false
