@@ -17,8 +17,8 @@ const bytes = (n:number) => crypto.getRandomValues(new Uint8Array(n));
 const b64 = (v:Uint8Array) => btoa(String.fromCharCode(...v)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 async function digest(value:string) { const h=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value)); return b64(new Uint8Array(h)); }
 async function ipHash(req:Request,env:Env,scope:string) {
-  const ip=req.headers.get("CF-Connecting-IP")||"unknown";
-  if(!env.IP_HASH_SECRET) return null;
+  const ip=req.headers.get("CF-Connecting-IP")?.trim();
+  if(!ip || !env.IP_HASH_SECRET) return null;
   const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(env.IP_HASH_SECRET),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
   const mac=await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(ip+"|"+scope));
   return b64(new Uint8Array(mac));
