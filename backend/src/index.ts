@@ -23,6 +23,11 @@ async function ipHash(req:Request,env:Env,scope:string) {
   const mac=await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(ip+"|"+scope));
   return b64(new Uint8Array(mac));
 }
+async function recordUserNetwork(req:Request,env:Env,userId:string) {
+  const hash=await ipHash(req,env,"restriction");
+  if(!hash) return;
+  await env.DB.prepare("INSERT INTO user_networks(user_id,ip_hash,last_seen_at) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET ip_hash=excluded.ip_hash,last_seen_at=excluded.last_seen_at").bind(userId,hash,now()).run();
+}
 async function isIpRestricted(req:Request,env:Env) {
   const hash=await ipHash(req,env,"restriction");
   if(!hash) return false;
@@ -81,6 +86,7 @@ async function handler(req:Request,env:Env):Promise<Response> {
     const usernameKey=username.toLowerCase(), salt=b64(bytes(16)), hash=await passwordHash(password,salt), userId=id(), t=now();
     try { await env.DB.prepare("INSERT INTO users(id,username,username_key,password_hash,password_salt,created_at,updated_at) VALUES(?,?,?,?,?,?,?)").bind(userId,username,usernameKey,hash,salt,t,t).run(); }
     catch { return json({error:"That username is unavailable."},409); }
+    await recordUserNetwork(req,env,userId);
     return createSession(env,userId);
   }
   if(path==="/auth/login" && req.method==="POST") {
@@ -88,6 +94,7 @@ async function handler(req:Request,env:Env):Promise<Response> {
     const usernameKey=String(body.username||"").trim().toLowerCase(), password=String(body.password||"");
     const user=await env.DB.prepare("SELECT id,password_hash,password_salt,status FROM users WHERE username_key=?").bind(usernameKey).first<any>();
     if(!user||!user.password_hash||user.status!=="active"||await passwordHash(password,user.password_salt)!==user.password_hash) return json({error:"Invalid credentials or account unavailable."},401);
+    await recordUserNetwork(req,env,user.id);
     return createSession(env,user.id);
   }
   if(path==="/auth/logout" && req.method==="POST") {
@@ -98,6 +105,7 @@ async function handler(req:Request,env:Env):Promise<Response> {
   if(path==="/account" && req.method==="GET") {
     const user=await sessionUser(req,env); if(!user) return json({error:"Unauthorized"},401);
     const profile=await env.DB.prepare("SELECT github_login FROM users WHERE id=?").bind(user.id).first<any>();
+    await recordUserNetwork(req,env,user.id);
     return json({id:user.id,username:user.username,role:user.role,status:user.status,github_login:profile?.github_login||null});
   }
   if(path==="/auth/github/start" && req.method==="GET") {
@@ -175,6 +183,7 @@ async function handler(req:Request,env:Env):Promise<Response> {
       }
     }
     if(!user || user.status!=="active") return json({error:"Account unavailable."},403);
+    await recordUserNetwork(req,env,user.id);
     await env.DB.prepare("UPDATE github_oauth_handoffs SET user_id=?,completed_at=? WHERE flow_hash=? AND expires_at>? AND user_id IS NULL").bind(user.id,now(),oauthState.flow_hash,now()).run();
     await audit(env,user.id,oauthState.intent==="link"?"account.github.link_session":"session.github.login","user",user.id,{githubLogin});
     return new Response("<!doctype html><html><head><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>FED-MINAL</title></head><body style=\"background:#080d16;color:#e7f0ff;font:16px sans-serif;padding:32px\"><h2>GitHub verification complete</h2><p>Return to FED-MINAL. You can close this browser tab.</p></body></html>",{status:200,headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff","referrer-policy":"no-referrer"}});
@@ -227,7 +236,8 @@ async function handler(req:Request,env:Env):Promise<Response> {
       path==="/creator/users" ? "users.read" :
       path==="/creator/reports" ? "reports.read" :
       path==="/creator/appeals" ? "appeals.review" :
-      path==="/creator/audit" ? "audit.read" : null;
+      path==="/creator/audit" ? "audit.read" :
+      path==="/creator/networks" ? "network.manage" : null;
     if(!actor || !capability || !canAccessStaffCapability(actor.role,capability)) return json({error:"Forbidden"},403);
     if(path==="/creator/overview") {
       const t=now(), weekAgo=t-604800;
@@ -267,6 +277,10 @@ async function handler(req:Request,env:Env):Promise<Response> {
       const rows=await env.DB.prepare("SELECT action,target_type,target_id,details_json,created_at FROM audit_logs ORDER BY created_at DESC LIMIT 100").all();
       return json({events:rows.results});
     }
+    if(path==="/creator/networks") {
+      const rows=await env.DB.prepare("SELECT r.id,r.target_user_id,u.username,r.reason,r.created_at,r.expires_at FROM ip_restrictions r JOIN users u ON u.id=r.target_user_id WHERE r.revoked_at IS NULL AND (r.expires_at IS NULL OR r.expires_at>?) ORDER BY r.created_at DESC LIMIT 100").bind(now()).all();
+      return json({restrictions:rows.results,notice:"Network restrictions can affect other people sharing the same connection. Raw IP addresses are never displayed."});
+    }
   }
   if(path.startsWith("/creator/") && req.method==="POST") {
     const actor=await sessionUser(req,env);
@@ -274,9 +288,33 @@ async function handler(req:Request,env:Env):Promise<Response> {
       path==="/creator/appeal/review" ? "appeals.review" :
       path==="/creator/report/review" ? "reports.review" :
       path==="/creator/user/status" ? "users.moderate" :
-      path==="/creator/user/role" ? "staff.manage" : null;
+      path==="/creator/user/role" ? "staff.manage" :
+      (path==="/creator/network/restrict" || path==="/creator/network/revoke") ? "network.manage" : null;
     if(!actor || !capability || !canAccessStaffCapability(actor.role,capability)) return json({error:"Forbidden"},403);
     const body=await req.json<any>().catch(()=>null); if(!body) return json({error:"Invalid JSON"},400);
+    if(path==="/creator/network/restrict") {
+      const target=String(body.userId||"").trim(), reason=String(body.reason||"").trim().slice(0,500);
+      const durationHours=Number(body.durationHours);
+      if(!target || reason.length<10 || !Number.isInteger(durationHours) || durationHours<1 || durationHours>720 || body.confirmSharedNetworkImpact!==true) return json({error:"Provide a target user, a reason of at least 10 characters, a duration from 1 to 720 hours, and confirm that this may affect other people on the same network."},400);
+      const targetUser=await env.DB.prepare("SELECT id,role FROM users WHERE id=?").bind(target).first<any>();
+      if(!targetUser) return json({error:"User not found."},404);
+      if(targetUser.role==="creator") return json({error:"Creator accounts are protected."},403);
+      const network=await env.DB.prepare("SELECT ip_hash,last_seen_at FROM user_networks WHERE user_id=?").bind(target).first<any>();
+      if(!network?.ip_hash || Number(network.last_seen_at)<now()-30*86400) return json({error:"No recent network record is available for this account."},409);
+      const restrictionId=id(), created=now(), expires=created+durationHours*3600;
+      await env.DB.prepare("INSERT INTO ip_restrictions(id,ip_hash,actor_user_id,target_user_id,reason,expires_at,created_at) VALUES(?,?,?,?,?,?,?)").bind(restrictionId,network.ip_hash,actor.id,target,reason,expires,created).run();
+      await audit(env,actor.id,"network.restricted","network_restriction",restrictionId,{targetUserId:target,durationHours,reason});
+      return json({ok:true,restrictionId,expiresAt:expires,sharedNetworkWarning:true},201);
+    }
+    if(path==="/creator/network/revoke") {
+      const restrictionId=String(body.restrictionId||"").trim(), reason=String(body.reason||"").trim().slice(0,500);
+      if(!restrictionId || reason.length<5) return json({error:"Provide a restriction ID and a revocation reason of at least 5 characters."},400);
+      const restriction=await env.DB.prepare("SELECT id FROM ip_restrictions WHERE id=? AND revoked_at IS NULL").bind(restrictionId).first<any>();
+      if(!restriction) return json({error:"Active restriction not found."},404);
+      await env.DB.prepare("UPDATE ip_restrictions SET revoked_at=? WHERE id=?").bind(now(),restrictionId).run();
+      await audit(env,actor.id,"network.restriction_revoked","network_restriction",restrictionId,{reason});
+      return json({ok:true});
+    }
     if(path==="/creator/appeal/review") {
       const appealId=String(body.appealId||"").trim(), status=String(body.status||"").trim(), note=String(body.note||"").trim().slice(0,1000);
       if(!appealId || !["reviewing","approved","denied"].includes(status)) return json({error:"An appeal ID and valid review status are required."},400);
