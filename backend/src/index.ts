@@ -284,6 +284,19 @@ async function handler(req:Request,env:Env):Promise<Response> {
       await audit(env,actor.id,"report."+status,"report",reportId,{note});
       return json({ok:true});
     }
+    if(path==="/creator/user/role") {
+      const target=String(body.userId||"").trim(), role=String(body.role||"").trim(), reason=String(body.reason||"").trim().slice(0,500);
+      if(!target || !["user","moderator","admin"].includes(role) || reason.length<5) return json({error:"A target, valid non-Creator role, and reason of at least 5 characters are required."},400);
+      if(target===actor.id) return json({error:"You cannot change your own role."},400);
+      const exists=await env.DB.prepare("SELECT id,role FROM users WHERE id=?").bind(target).first<any>();
+      if(!exists) return json({error:"User not found."},404);
+      if(exists.role==="creator") return json({error:"Creator accounts are protected."},403);
+      await env.DB.prepare("UPDATE users SET role=?,updated_at=? WHERE id=?").bind(role,now(),target).run();
+      await env.DB.prepare("UPDATE sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL").bind(now(),target).run();
+      await env.DB.prepare("INSERT INTO moderation_actions(id,target_user_id,actor_user_id,action,reason,created_at) VALUES(?,?,?,?,?,?)").bind(id(),target,actor.id,"role_"+role,reason,now()).run();
+      await audit(env,actor.id,"user.role_changed","user",target,{from:exists.role,to:role,reason});
+      return json({ok:true,role,sessionsRevoked:true});
+    }
     if(path==="/creator/user/status") {
       const target=String(body.userId||""), status=String(body.status||""), reason=String(body.reason||"").trim().slice(0,500);
       if(!target||!["active","suspended","banned"].includes(status)||!reason) return json({error:"A target, valid status and reason are required."},400);
