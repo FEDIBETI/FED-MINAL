@@ -269,6 +269,7 @@ class MainActivity:ComponentActivity() {
                                     val role=account.optString("role")
                                     if(role in listOf("creator","admin","moderator")) {
                                         showAccount=true
+                                        staffDashboardTab=if(role=="moderator") "REPORTS" else "OVERVIEW"
                                         showCreatorDashboard=true
                                         if(role!="moderator") {
                                             creatorStats=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/overview","GET",token=accountToken)}
@@ -1327,6 +1328,7 @@ class MainActivity:ComponentActivity() {
                                 }
                                 if(accountInfo?.optString("role") in listOf("creator","admin","moderator")) {
                                     Button(onClick={
+                                        staffDashboardTab=if(accountInfo?.optString("role")=="moderator") "REPORTS" else "OVERVIEW"
                                         showCreatorDashboard=true
                                         accountBusy=true
                                         scope.launch {
