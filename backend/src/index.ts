@@ -1,3 +1,5 @@
+import { canAccessStaffCapability, type StaffCapability } from "./permissions";
+
 export interface Env {
   DB: D1Database;
   SESSION_SECRET: string;
@@ -219,7 +221,14 @@ async function handler(req:Request,env:Env):Promise<Response> {
     return json({ok:true,reportId},201);
   }
   if(path.startsWith("/creator/") && req.method==="GET") {
-    const actor=await sessionUser(req,env); if(!actor || actor.role!=="creator") return json({error:"Forbidden"},403);
+    const actor=await sessionUser(req,env);
+    const capability: StaffCapability | null =
+      path==="/creator/overview" ? "dashboard.read" :
+      path==="/creator/users" ? "users.read" :
+      path==="/creator/reports" ? "reports.read" :
+      path==="/creator/appeals" ? "appeals.review" :
+      path==="/creator/audit" ? "audit.read" : null;
+    if(!actor || !capability || !canAccessStaffCapability(actor.role,capability)) return json({error:"Forbidden"},403);
     if(path==="/creator/overview") {
       const t=now(), weekAgo=t-604800;
       const users=await env.DB.prepare("SELECT COUNT(*) AS total FROM users").first<any>();
@@ -260,7 +269,13 @@ async function handler(req:Request,env:Env):Promise<Response> {
     }
   }
   if(path.startsWith("/creator/") && req.method==="POST") {
-    const actor=await sessionUser(req,env); if(!actor || actor.role!=="creator") return json({error:"Forbidden"},403);
+    const actor=await sessionUser(req,env);
+    const capability: StaffCapability | null =
+      path==="/creator/appeal/review" ? "appeals.review" :
+      path==="/creator/report/review" ? "reports.review" :
+      path==="/creator/user/status" ? "users.moderate" :
+      path==="/creator/user/role" ? "staff.manage" : null;
+    if(!actor || !capability || !canAccessStaffCapability(actor.role,capability)) return json({error:"Forbidden"},403);
     const body=await req.json<any>().catch(()=>null); if(!body) return json({error:"Invalid JSON"},400);
     if(path==="/creator/appeal/review") {
       const appealId=String(body.appealId||"").trim(), status=String(body.status||"").trim(), note=String(body.note||"").trim().slice(0,1000);
