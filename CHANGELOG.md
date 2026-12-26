@@ -14,6 +14,12 @@ All notable FED-MINAL changes are documented here.
 - Initial Settings screen for download-folder selection, catalogue sorting, command-history controls, and app information.
 - Scrolling support in Settings for smaller displays.
 
+### Added
+- Username/password account foundation and GitHub OAuth sign-in/linking flow (backend deployment and OAuth configuration still required).
+- Encrypted local storage for account sessions.
+- Early graphical Creator dashboard with account analytics, user moderation, report/appeal review, and audit history.
+- Cloudflare Workers + D1 backend foundation, including schema and incremental GitHub OAuth handoff migration.
+
 ### Improved
 - Repository references now resolve using owner/repository identity rather than assuming every repository belongs to FEDIBETI.
 - Quoted owner and repository arguments are parsed more consistently.
