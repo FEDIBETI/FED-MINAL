@@ -237,7 +237,8 @@ async function handler(req:Request,env:Env):Promise<Response> {
       path==="/creator/reports" ? "reports.read" :
       path==="/creator/appeals" ? "appeals.review" :
       path==="/creator/audit" ? "audit.read" :
-      path==="/creator/networks" ? "network.manage" : null;
+      path==="/creator/networks" ? "network.manage" :
+      path==="/creator/sessions" ? "security.manage" : null;
     if(!actor || !capability || !canAccessStaffCapability(actor.role,capability)) return json({error:"Forbidden"},403);
     if(path==="/creator/overview") {
       const t=now(), weekAgo=t-604800;
@@ -281,6 +282,10 @@ async function handler(req:Request,env:Env):Promise<Response> {
       const rows=await env.DB.prepare("SELECT r.id,r.target_user_id,u.username,r.reason,r.created_at,r.expires_at FROM ip_restrictions r JOIN users u ON u.id=r.target_user_id WHERE r.revoked_at IS NULL AND (r.expires_at IS NULL OR r.expires_at>?) ORDER BY r.created_at DESC LIMIT 100").bind(now()).all();
       return json({restrictions:rows.results,notice:"Network restrictions can affect other people sharing the same connection. Raw IP addresses are never displayed."});
     }
+    if(path==="/creator/sessions") {
+      const rows=await env.DB.prepare("SELECT s.id,s.user_id,u.username,u.role,s.created_at,s.expires_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.revoked_at IS NULL AND s.expires_at>? AND u.role!='creator' ORDER BY s.created_at DESC LIMIT 100").bind(now()).all();
+      return json({sessions:rows.results,notice:"Session records do not include device fingerprints or raw IP addresses."});
+    }
   }
   if(path.startsWith("/creator/") && req.method==="POST") {
     const actor=await sessionUser(req,env);
@@ -289,9 +294,22 @@ async function handler(req:Request,env:Env):Promise<Response> {
       path==="/creator/report/review" ? "reports.review" :
       path==="/creator/user/status" ? "users.moderate" :
       path==="/creator/user/role" ? "staff.manage" :
-      (path==="/creator/network/restrict" || path==="/creator/network/revoke") ? "network.manage" : null;
+      (path==="/creator/network/restrict" || path==="/creator/network/revoke") ? "network.manage" :
+      path==="/creator/session/revoke" ? "security.manage" : null;
     if(!actor || !capability || !canAccessStaffCapability(actor.role,capability)) return json({error:"Forbidden"},403);
     const body=await req.json<any>().catch(()=>null); if(!body) return json({error:"Invalid JSON"},400);
+    if(path==="/creator/session/revoke") {
+      const target=String(body.userId||"").trim(), reason=String(body.reason||"").trim().slice(0,500);
+      if(!target || reason.length<10) return json({error:"Provide a target user and a reason of at least 10 characters."},400);
+      if(target===actor.id) return json({error:"You cannot revoke your own session from this control."},400);
+      const targetUser=await env.DB.prepare("SELECT id,role FROM users WHERE id=?").bind(target).first<any>();
+      if(!targetUser) return json({error:"User not found."},404);
+      if(targetUser.role==="creator") return json({error:"Creator accounts are protected."},403);
+      const t=now();
+      const result=await env.DB.prepare("UPDATE sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL AND expires_at>?").bind(t,target,t).run();
+      await audit(env,actor.id,"sessions.revoked","user",target,{reason,revokedCount:result.meta.changes||0});
+      return json({ok:true,revokedCount:result.meta.changes||0});
+    }
     if(path==="/creator/network/restrict") {
       const target=String(body.userId||"").trim(), reason=String(body.reason||"").trim().slice(0,500);
       const durationHours=Number(body.durationHours);
