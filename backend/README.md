@@ -11,6 +11,7 @@ This is the Cloudflare Workers + D1 backend foundation. It is not deployed yet.
 - A network restriction may affect unrelated people sharing the same Wi-Fi, school, workplace, mobile carrier NAT, or VPN. It is a limited abuse-control feature, not proof that every person on that network did anything wrong.
 - Logout and current-account endpoints.
 - Role-scoped staff overview, user search, report review, appeals, audit listing and account status changes.
+- Creator-only staff directory listing for current administrators and moderators; staff role changes remain Creator-only and audited.
 - Creator-only active-session listing and session revocation for a selected non-Creator account. Each revocation requires a reason, protects the Creator account and writes an audit event; session listings do not expose raw IP addresses or device fingerprints.
 - Account status changes revoke all target sessions. Creator accounts cannot be moderated through this endpoint; a creator cannot modify their own account.
 - No credentials or privileged authorization are embedded in the Android app.
@@ -37,6 +38,6 @@ The API foundation is not yet production-ready. GitHub OAuth login/link/unlink n
 - `POST /auth/github/unlink` with Bearer session (requires a password account to remain linked)
 - `POST /auth/logout` with Bearer session
 - `GET /account` with Bearer session
-- Staff Bearer endpoints are role-scoped. Creator-only security endpoints: `GET /creator/sessions` and `POST /creator/session/revoke` JSON `{"userId":"...","reason":"..."}`. Session revocation removes all active sessions for the selected non-Creator account. Creator-only network endpoints: `GET /creator/networks`, `POST /creator/network/restrict` JSON `{"userId":"...","reason":"...","durationHours":24,"confirmSharedNetworkImpact":true}`, and `POST /creator/network/revoke` JSON `{"restrictionId":"...","reason":"..."}`. Restrictions are temporary (1–720 hours) and may affect others sharing that network.
+- Staff Bearer endpoints are role-scoped. Creator-only staff management endpoints: `GET /creator/staff` (lists current administrators and moderators) and `POST /creator/user/role` (assigns/removes admin or moderator roles with a reason). Creator-only security endpoints: `GET /creator/sessions` and `POST /creator/session/revoke` JSON `{"userId":"...","reason":"..."}`. Session revocation removes all active sessions for the selected non-Creator account. Creator-only network endpoints: `GET /creator/networks`, `POST /creator/network/restrict` JSON `{"userId":"...","reason":"...","durationHours":24,"confirmSharedNetworkImpact":true}`, and `POST /creator/network/revoke` JSON `{"restrictionId":"...","reason":"..."}`. Restrictions are temporary (1–720 hours) and may affect others sharing that network.
 
 Passwords must be at least 12 characters in this initial backend policy. There is deliberately no email collection or email-based login.
