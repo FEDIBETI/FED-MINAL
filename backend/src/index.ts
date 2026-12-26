@@ -95,15 +95,17 @@ async function handler(req:Request,env:Env):Promise<Response> {
   }
   if(path==="/account" && req.method==="GET") {
     const user=await sessionUser(req,env); if(!user) return json({error:"Unauthorized"},401);
-    return json({id:user.id,username:user.username,role:user.role,status:user.status});
+    const profile=await env.DB.prepare("SELECT github_login FROM users WHERE id=?").bind(user.id).first<any>();
+    return json({id:user.id,username:user.username,role:user.role,status:user.status,github_login:profile?.github_login||null});
   }
   if(path==="/auth/github/start" && req.method==="GET") {
     if(!env.GITHUB_CLIENT_ID || !env.GITHUB_OAUTH_REDIRECT_URI) return json({error:"GitHub OAuth is not configured."},503);
     const mode=url.searchParams.get("mode")==="link"?"link":"login";
     const linkedUser=mode==="link"?await sessionUser(req,env):null;
     if(mode==="link" && !linkedUser) return json({error:"Sign in before linking GitHub."},401);
-    const state=b64(bytes(32)), verifier=b64(bytes(32)), stateHash=await digest(state), created=now();
-    await env.DB.prepare("INSERT INTO github_oauth_states(state_hash,verifier,intent,user_id,created_at,expires_at) VALUES(?,?,?,?,?,?)").bind(stateHash,verifier,mode,linkedUser?.id||null,created,created+600).run();
+    const state=b64(bytes(32)), verifier=b64(bytes(32)), flowId=b64(bytes(32)), stateHash=await digest(state), flowHash=await digest(flowId), created=now();
+    await env.DB.prepare("INSERT INTO github_oauth_states(state_hash,verifier,intent,user_id,flow_hash,created_at,expires_at) VALUES(?,?,?,?,?,?,?)").bind(stateHash,verifier,mode,linkedUser?.id||null,flowHash,created,created+600).run();
+    await env.DB.prepare("INSERT INTO github_oauth_handoffs(flow_hash,expires_at) VALUES(?,?)").bind(flowHash,created+600).run();
     const challenge=await digest(verifier);
     const authorize=new URL("https://github.com/login/oauth/authorize");
     authorize.searchParams.set("client_id",env.GITHUB_CLIENT_ID);
@@ -112,12 +114,26 @@ async function handler(req:Request,env:Env):Promise<Response> {
     authorize.searchParams.set("state",state);
     authorize.searchParams.set("code_challenge",challenge);
     authorize.searchParams.set("code_challenge_method","S256");
-    return json({authorizationUrl:authorize.toString(),expiresIn:600});
+    return json({authorizationUrl:authorize.toString(),flowId,expiresIn:600});
+  }
+  if(path==="/auth/github/poll" && req.method==="POST") {
+    if(!await rateLimit(req,env,"github-poll",120,600)) return json({error:"Too many sign-in checks. Try again later."},429);
+    const body=await req.json<any>().catch(()=>null), flowId=String(body?.flowId||"");
+    if(!/^[A-Za-z0-9_-]{40,60}$/.test(flowId)) return json({error:"Invalid sign-in flow."},400);
+    const flowHash=await digest(flowId), t=now();
+    const ready=await env.DB.prepare("DELETE FROM github_oauth_handoffs WHERE flow_hash=? AND completed_at IS NOT NULL AND expires_at>? RETURNING user_id").bind(flowHash,t).first<any>();
+    if(ready?.user_id) return createSession(env,String(ready.user_id));
+    const pending=await env.DB.prepare("SELECT expires_at FROM github_oauth_handoffs WHERE flow_hash=?").bind(flowHash).first<any>();
+    if(!pending || Number(pending.expires_at)<=t) {
+      await env.DB.prepare("DELETE FROM github_oauth_handoffs WHERE flow_hash=?").bind(flowHash).run();
+      return json({error:"Sign-in expired or was already completed. Start again."},410);
+    }
+    return json({pending:true},202);
   }
   if(path==="/auth/github/callback" && req.method==="GET") {
     const code=url.searchParams.get("code")||"", state=url.searchParams.get("state")||"";
     if(!code || !state) return json({error:"GitHub authorization was not completed."},400);
-    const oauthState=await env.DB.prepare("DELETE FROM github_oauth_states WHERE state_hash=? AND expires_at>? RETURNING verifier,intent,user_id").bind(await digest(state),now()).first<any>();
+    const oauthState=await env.DB.prepare("DELETE FROM github_oauth_states WHERE state_hash=? AND expires_at>? RETURNING verifier,intent,user_id,flow_hash").bind(await digest(state),now()).first<any>();
     if(!oauthState) return json({error:"OAuth state is invalid, expired, or already used. Start again."},400);
     if(!env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET || !env.GITHUB_OAUTH_REDIRECT_URI) return json({error:"GitHub OAuth is not configured."},503);
     const tokenResponse=await fetch("https://github.com/login/oauth/access_token",{
@@ -157,9 +173,9 @@ async function handler(req:Request,env:Env):Promise<Response> {
       }
     }
     if(!user || user.status!=="active") return json({error:"Account unavailable."},403);
-    const session=await createSession(env,user.id);
+    await env.DB.prepare("UPDATE github_oauth_handoffs SET user_id=?,completed_at=? WHERE flow_hash=? AND expires_at>? AND user_id IS NULL").bind(user.id,now(),oauthState.flow_hash,now()).run();
     await audit(env,user.id,oauthState.intent==="link"?"account.github.link_session":"session.github.login","user",user.id,{githubLogin});
-    return new Response(session.body,{status:session.status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff"}});
+    return new Response("<!doctype html><html><head><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>FED-MINAL</title></head><body style=\"background:#080d16;color:#e7f0ff;font:16px sans-serif;padding:32px\"><h2>GitHub verification complete</h2><p>Return to FED-MINAL. You can close this browser tab.</p></body></html>",{status:200,headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff","referrer-policy":"no-referrer"}});
   }
   if(path==="/auth/github/unlink" && req.method==="POST") {
     const user=await sessionUser(req,env); if(!user) return json({error:"Unauthorized"},401);
