@@ -131,6 +131,8 @@ class MainActivity:ComponentActivity() {
             var creatorNetworks by remember { mutableStateOf(listOf<JSONObject>()) }
             var creatorSessions by remember { mutableStateOf(listOf<JSONObject>()) }
             var creatorStaff by remember { mutableStateOf(listOf<JSONObject>()) }
+            var creatorReleases by remember { mutableStateOf(listOf<JSONObject>()) }
+            var creatorWorkflowRuns by remember { mutableStateOf(listOf<JSONObject>()) }
             var showNetworkConfirm by remember { mutableStateOf(false) }
             var networkTargetUser by remember { mutableStateOf<JSONObject?>(null) }
             var networkDurationHours by remember { mutableStateOf("24") }
@@ -963,6 +965,7 @@ class MainActivity:ComponentActivity() {
                                     TextButton(onClick={staffDashboardTab="NETWORKS"},modifier=Modifier.weight(1f)) { Text("NETWORKS",color=if(staffDashboardTab=="NETWORKS") blue else muted,fontSize=9.sp) }
                                     TextButton(onClick={staffDashboardTab="SECURITY"},modifier=Modifier.weight(1f)) { Text("SECURITY",color=if(staffDashboardTab=="SECURITY") blue else muted,fontSize=9.sp) }
                                     TextButton(onClick={staffDashboardTab="STAFF"},modifier=Modifier.weight(1f)) { Text("STAFF",color=if(staffDashboardTab=="STAFF") blue else muted,fontSize=9.sp) }
+                                    TextButton(onClick={staffDashboardTab="RELEASES"},modifier=Modifier.weight(1f)) { Text("RELEASES",color=if(staffDashboardTab=="RELEASES") blue else muted,fontSize=9.sp) }
                                 }
                             }
                             HorizontalDivider(color=Color(0xFF23344A))
@@ -1095,6 +1098,62 @@ class MainActivity:ComponentActivity() {
                                     }
                                 }
                             }
+                            }
+                            if(staffIsCreator && staffDashboardTab=="RELEASES") {
+                                Text("RELEASES & ANNOUNCEMENTS",color=blue,fontSize=11.sp)
+                                Text("Release history and announcement feed are read from the public FED-MINAL GitHub repository. Publishing a release still happens through GitHub Releases.",color=muted,fontSize=11.sp)
+                                TextButton(onClick={
+                                    if(accountBusy) return@TextButton
+                                    accountBusy=true
+                                    scope.launch {
+                                        try {
+                                            val releaseRaw=withContext(Dispatchers.IO){apiGet("/repos/FEDIBETI/FED-MINAL/releases?per_page=10")}
+                                            val runRaw=withContext(Dispatchers.IO){apiGet("/repos/FEDIBETI/FED-MINAL/actions/runs?per_page=5")}
+                                            val releaseArray=if(releaseRaw.isNullOrBlank()) JSONArray() else JSONArray(releaseRaw)
+                                            creatorReleases=(0 until releaseArray.length()).mapNotNull{releaseArray.optJSONObject(it)}
+                                            val runsObject=if(runRaw.isNullOrBlank()) JSONObject() else JSONObject(runRaw)
+                                            val runArray=runsObject.optJSONArray("workflow_runs") ?: JSONArray()
+                                            creatorWorkflowRuns=(0 until runArray.length()).mapNotNull{runArray.optJSONObject(it)}
+                                            creatorMessage="Release history and workflow status refreshed."
+                                        } catch(e:Exception) { creatorMessage=e.message ?: "Could not load release information." }
+                                        finally { accountBusy=false }
+                                    }
+                                }) { Text("REFRESH RELEASES & BUILDS",color=blue) }
+                                Text("LATEST RELEASE",color=blue,fontSize=11.sp)
+                                val latestRelease=creatorReleases.firstOrNull()
+                                if(latestRelease==null) Text("No published releases loaded. Refresh to check.",color=muted,fontSize=12.sp)
+                                else {
+                                    Text(latestRelease.optString("name").ifBlank{latestRelease.optString("tag_name")},color=Color.White,fontSize=15.sp)
+                                    Text(latestRelease.optString("tag_name")+" • "+latestRelease.optString("published_at"),color=muted,fontSize=10.sp)
+                                    Text(latestRelease.optString("body").take(1200).ifBlank{"No release notes provided."},color=Color.White,fontSize=12.sp)
+                                    TextButton(onClick={
+                                        val link=latestRelease.optString("html_url")
+                                        if(link.startsWith("https://github.com/")) {
+                                            val intent=android.content.Intent(android.content.Intent.ACTION_VIEW,Uri.parse(link))
+                                            context.startActivity(intent)
+                                        }
+                                    }) { Text("OPEN LATEST RELEASE",color=blue) }
+                                }
+                                Text("RELEASE HISTORY & ANNOUNCEMENTS",color=blue,fontSize=11.sp)
+                                creatorReleases.drop(1).forEach { release ->
+                                    Column(Modifier.fillMaxWidth().background(panel,RoundedCornerShape(8.dp)).padding(10.dp),verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                                        Text(release.optString("name").ifBlank{release.optString("tag_name")},color=Color.White,fontSize=12.sp)
+                                        Text(release.optString("tag_name")+" • "+release.optString("published_at"),color=muted,fontSize=10.sp)
+                                        Text(release.optString("body").take(350),color=muted,fontSize=11.sp)
+                                    }
+                                }
+                                Text("GITHUB ACTIONS STATUS",color=blue,fontSize=11.sp)
+                                if(creatorWorkflowRuns.isEmpty()) Text("No workflow runs loaded. Refresh to check.",color=muted,fontSize=12.sp)
+                                creatorWorkflowRuns.forEach { run ->
+                                    Column(Modifier.fillMaxWidth().background(panel,RoundedCornerShape(8.dp)).padding(10.dp),verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                                        Text(run.optString("name"),color=Color.White,fontSize=12.sp)
+                                        Text(run.optString("status")+" • "+run.optString("conclusion").ifBlank{"not finished"}+" • "+run.optString("head_branch"),color=muted,fontSize=10.sp)
+                                        TextButton(onClick={
+                                            val link=run.optString("html_url")
+                                            if(link.startsWith("https://github.com/")) context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,Uri.parse(link)))
+                                        }) { Text("OPEN WORKFLOW",color=blue,fontSize=10.sp) }
+                                    }
+                                }
                             }
                             if(staffIsCreator && staffDashboardTab=="STAFF") {
                                 Text("STAFF & PERMISSIONS",color=blue,fontSize=11.sp)
