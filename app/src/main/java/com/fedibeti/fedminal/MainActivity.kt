@@ -261,24 +261,31 @@ class MainActivity:ComponentActivity() {
                                 try {
                                     val account=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/account","GET",token=accountToken)}
                                     accountInfo=account
-                                    if(account.optString("role")=="creator") {
+                                    val role=account.optString("role")
+                                    if(role in listOf("creator","admin","moderator")) {
                                         showAccount=true
                                         showCreatorDashboard=true
-                                        creatorStats=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/overview","GET",token=accountToken)}
-                                        val users=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/users","GET",token=accountToken)}
-                                        val userArray=users.optJSONArray("users")
-                                        creatorUsers=if(userArray==null) emptyList() else (0 until userArray.length()).mapNotNull{userArray.optJSONObject(it)}
+                                        if(role!="moderator") {
+                                            creatorStats=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/overview","GET",token=accountToken)}
+                                            val audit=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/audit","GET",token=accountToken)}
+                                            val auditArray=audit.optJSONArray("events")
+                                            creatorAudit=if(auditArray==null) emptyList() else (0 until auditArray.length()).mapNotNull{auditArray.optJSONObject(it)}
+                                        }
+                                        if(role=="creator" || role=="admin") {
+                                            val users=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/users","GET",token=accountToken)}
+                                            val userArray=users.optJSONArray("users")
+                                            creatorUsers=if(userArray==null) emptyList() else (0 until userArray.length()).mapNotNull{userArray.optJSONObject(it)}
+                                        }
                                         val reports=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/reports?status=open","GET",token=accountToken)}
                                         val reportArray=reports.optJSONArray("reports")
                                         creatorReports=if(reportArray==null) emptyList() else (0 until reportArray.length()).mapNotNull{reportArray.optJSONObject(it)}
-                                        val appeals=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/appeals?status=open","GET",token=accountToken)}
-                                        val appealArray=appeals.optJSONArray("appeals")
-                                        creatorAppeals=if(appealArray==null) emptyList() else (0 until appealArray.length()).mapNotNull{appealArray.optJSONObject(it)}
-                                        val audit=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/audit","GET",token=accountToken)}
-                                        val auditArray=audit.optJSONArray("events")
-                                        creatorAudit=if(auditArray==null) emptyList() else (0 until auditArray.length()).mapNotNull{auditArray.optJSONObject(it)}
-                                        creatorMessage="Creator dashboard loaded."
-                                    } else log(cmd,"This account does not have verified Creator access.")
+                                        if(role=="creator") {
+                                            val appeals=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/appeals?status=open","GET",token=accountToken)}
+                                            val appealArray=appeals.optJSONArray("appeals")
+                                            creatorAppeals=if(appealArray==null) emptyList() else (0 until appealArray.length()).mapNotNull{appealArray.optJSONObject(it)}
+                                        }
+                                        creatorMessage=role.uppercase()+" dashboard loaded."
+                                    } else log(cmd,"This account does not have staff dashboard access.")
                                 } catch(e:Exception) { log(cmd,e.message ?: "Could not open Creator dashboard.") }
                                 finally { accountBusy=false }
                             }
