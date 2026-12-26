@@ -238,7 +238,8 @@ async function handler(req:Request,env:Env):Promise<Response> {
       path==="/creator/appeals" ? "appeals.review" :
       path==="/creator/audit" ? "audit.read" :
       path==="/creator/networks" ? "network.manage" :
-      path==="/creator/sessions" ? "security.manage" : null;
+      path==="/creator/sessions" ? "security.manage" :
+      path==="/creator/staff" ? "staff.manage" : null;
     if(!actor || !capability || !canAccessStaffCapability(actor.role,capability)) return json({error:"Forbidden"},403);
     if(path==="/creator/overview") {
       const t=now(), weekAgo=t-604800;
@@ -285,6 +286,10 @@ async function handler(req:Request,env:Env):Promise<Response> {
     if(path==="/creator/sessions") {
       const rows=await env.DB.prepare("SELECT s.id,s.user_id,u.username,u.role,s.created_at,s.expires_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.revoked_at IS NULL AND s.expires_at>? AND u.role!='creator' ORDER BY s.created_at DESC LIMIT 100").bind(now()).all();
       return json({sessions:rows.results,notice:"Session records do not include device fingerprints or raw IP addresses."});
+    }
+    if(path==="/creator/staff") {
+      const rows=await env.DB.prepare("SELECT id,username,role,status,created_at,github_login FROM users WHERE role IN ('admin','moderator') ORDER BY CASE role WHEN 'admin' THEN 0 ELSE 1 END,username COLLATE NOCASE LIMIT 100").all();
+      return json({staff:rows.results,notice:"Only the Creator can view and manage staff roles."});
     }
   }
   if(path.startsWith("/creator/") && req.method==="POST") {
