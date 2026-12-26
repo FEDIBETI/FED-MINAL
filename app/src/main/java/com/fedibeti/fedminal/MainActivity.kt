@@ -130,6 +130,7 @@ class MainActivity:ComponentActivity() {
             var creatorAudit by remember { mutableStateOf(listOf<JSONObject>()) }
             var creatorNetworks by remember { mutableStateOf(listOf<JSONObject>()) }
             var creatorSessions by remember { mutableStateOf(listOf<JSONObject>()) }
+            var creatorStaff by remember { mutableStateOf(listOf<JSONObject>()) }
             var showNetworkConfirm by remember { mutableStateOf(false) }
             var networkTargetUser by remember { mutableStateOf<JSONObject?>(null) }
             var networkDurationHours by remember { mutableStateOf("24") }
@@ -961,6 +962,7 @@ class MainActivity:ComponentActivity() {
                                     TextButton(onClick={staffDashboardTab="APPEALS"},modifier=Modifier.weight(1f)) { Text("APPEALS",color=if(staffDashboardTab=="APPEALS") blue else muted,fontSize=9.sp) }
                                     TextButton(onClick={staffDashboardTab="NETWORKS"},modifier=Modifier.weight(1f)) { Text("NETWORKS",color=if(staffDashboardTab=="NETWORKS") blue else muted,fontSize=9.sp) }
                                     TextButton(onClick={staffDashboardTab="SECURITY"},modifier=Modifier.weight(1f)) { Text("SECURITY",color=if(staffDashboardTab=="SECURITY") blue else muted,fontSize=9.sp) }
+                                    TextButton(onClick={staffDashboardTab="STAFF"},modifier=Modifier.weight(1f)) { Text("STAFF",color=if(staffDashboardTab=="STAFF") blue else muted,fontSize=9.sp) }
                                 }
                             }
                             HorizontalDivider(color=Color(0xFF23344A))
@@ -1093,6 +1095,32 @@ class MainActivity:ComponentActivity() {
                                     }
                                 }
                             }
+                            }
+                            if(staffIsCreator && staffDashboardTab=="STAFF") {
+                                Text("STAFF & PERMISSIONS",color=blue,fontSize=11.sp)
+                                Text("Only the verified Creator can view this directory and change staff roles. Role changes are available in the Users tab and are recorded in the audit log.",color=muted,fontSize=11.sp)
+                                TextButton(onClick={
+                                    if(accountBusy) return@TextButton
+                                    accountBusy=true
+                                    scope.launch {
+                                        try {
+                                            val result=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/creator/staff","GET",token=accountToken)}
+                                            val array=result.optJSONArray("staff")
+                                            creatorStaff=if(array==null) emptyList() else (0 until array.length()).mapNotNull{array.optJSONObject(it)}
+                                            creatorMessage="Staff directory refreshed."
+                                        } catch(e:Exception) { creatorMessage=e.message ?: "Could not load staff directory." }
+                                        finally { accountBusy=false }
+                                    }
+                                }) { Text("REFRESH STAFF DIRECTORY",color=blue) }
+                                if(creatorStaff.isEmpty()) Text("No administrators or moderators assigned.",color=muted,fontSize=12.sp)
+                                creatorStaff.forEach { member ->
+                                    Column(Modifier.fillMaxWidth().background(panel,RoundedCornerShape(10.dp)).padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                                        Text(member.optString("username"),color=Color.White,fontSize=13.sp)
+                                        Text(member.optString("role").uppercase()+" • "+member.optString("status"),color=blue,fontSize=11.sp)
+                                        Text("GitHub: "+member.optString("github_login").ifBlank{"Not linked"},color=muted,fontSize=10.sp)
+                                        Text("Account ID: "+member.optString("id"),color=muted,fontSize=10.sp)
+                                    }
+                                }
                             }
                             if(staffIsCreator && staffDashboardTab=="SECURITY") {
                                 Text("ACTIVE SESSIONS",color=blue,fontSize=11.sp)
