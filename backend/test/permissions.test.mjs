@@ -5,7 +5,7 @@ import { canAccessStaffCapability } from "../src/permissions.ts";
 test("Creator has every staff capability", () => {
   for (const capability of [
     "dashboard.read", "users.read", "audit.read", "reports.read",
-    "reports.review", "users.moderate", "appeals.review", "staff.manage", "network.manage", "network.manage"
+    "reports.review", "users.moderate", "appeals.review", "staff.manage", "network.manage"
   ]) assert.equal(canAccessStaffCapability("creator", capability), true);
 });
 
@@ -26,7 +26,7 @@ test("Moderator is limited to reports", () => {
   assert.equal(canAccessStaffCapability("moderator", "reports.review"), true);
   for (const capability of [
     "dashboard.read", "users.read", "audit.read", "users.moderate",
-    "appeals.review", "staff.manage"
+    "appeals.review", "staff.manage", "network.manage"
   ]) assert.equal(canAccessStaffCapability("moderator", capability), false);
 });
 
@@ -34,7 +34,7 @@ test("Ordinary and unknown roles receive no staff capabilities", () => {
   for (const role of ["user", "unknown", "", "CREATOR"]) {
     for (const capability of [
       "dashboard.read", "users.read", "audit.read", "reports.read",
-      "reports.review", "users.moderate", "appeals.review", "staff.manage"
+      "reports.review", "users.moderate", "appeals.review", "staff.manage", "network.manage"
     ]) assert.equal(canAccessStaffCapability(role, capability), false);
   }
 });
