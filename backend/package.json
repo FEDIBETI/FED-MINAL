@@ -3,7 +3,8 @@
   "private": true,
   "version": "0.1.0",
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:security": "node --experimental-strip-types --test test/*.test.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "*",
