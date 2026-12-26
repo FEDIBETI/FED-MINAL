@@ -5,8 +5,13 @@ import { canAccessStaffCapability } from "../src/permissions.ts";
 test("Creator has every staff capability", () => {
   for (const capability of [
     "dashboard.read", "users.read", "audit.read", "reports.read",
-    "reports.review", "users.moderate", "appeals.review", "staff.manage"
+    "reports.review", "users.moderate", "appeals.review", "staff.manage", "network.manage", "network.manage"
   ]) assert.equal(canAccessStaffCapability("creator", capability), true);
+});
+
+test("Network restrictions are Creator-only", () => {
+  assert.equal(canAccessStaffCapability("creator", "network.manage"), true);
+  for (const role of ["admin", "moderator", "user", "unknown"]) assert.equal(canAccessStaffCapability(role, "network.manage"), false);
 });
 
 test("Admin can manage moderation but cannot manage staff or appeals", () => {
