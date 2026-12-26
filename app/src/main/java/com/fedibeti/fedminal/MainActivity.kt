@@ -46,6 +46,7 @@ import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -170,6 +171,58 @@ class MainActivity:ComponentActivity() {
                         append(message)
                     } finally {
                         busy=false
+                    }
+                }
+            }
+            fun startGitHubAuth(mode:String) {
+                if(accountBusy) return
+                if(accountBaseUrl.isBlank()) {
+                    accountMessage="Save the deployed HTTPS backend URL before using GitHub sign-in."
+                    return
+                }
+                accountBusy=true
+                accountMessage="Starting secure GitHub sign-in..."
+                scope.launch {
+                    try {
+                        val start=withContext(Dispatchers.IO) {
+                            accountRequest(accountBaseUrl,"/auth/github/start?mode="+mode,"GET",token=if(mode=="link") accountToken else null)
+                        }
+                        val authorizationUrl=start.optString("authorizationUrl")
+                        val flowId=start.optString("flowId")
+                        val authUri=Uri.parse(authorizationUrl)
+                        if(flowId.isBlank() || !authUri.scheme.equals("https",true) || !authUri.host.equals("github.com",true)) {
+                            throw IllegalStateException("The backend returned an invalid GitHub authorization link.")
+                        }
+                        accountMessage="Approve FED-MINAL in GitHub, then return here."
+                        startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,authUri))
+                        var completed:JSONObject?=null
+                        var lastError:String?=null
+                        for(attempt in 0 until 400) {
+                            delay(1500)
+                            try {
+                                val poll=withContext(Dispatchers.IO) {
+                                    accountRequest(accountBaseUrl,"/auth/github/poll","POST",JSONObject().put("flowId",flowId))
+                                }
+                                if(!poll.optBoolean("pending")) {
+                                    completed=poll
+                                    break
+                                }
+                            } catch(e:Exception) {
+                                lastError=e.message ?: "GitHub sign-in check failed."
+                                if(lastError?.contains("expired",true)==true || lastError?.contains("already completed",true)==true) throw e
+                            }
+                        }
+                        val response=completed ?: throw IllegalStateException(lastError ?: "GitHub sign-in timed out. Please try again.")
+                        val newToken=response.optString("token")
+                        if(newToken.isBlank()) throw IllegalStateException("GitHub verification finished, but no FED-MINAL session was returned.")
+                        accountToken=newToken
+                        securePrefs.edit().putString("account_token",newToken).apply()
+                        accountInfo=response.optJSONObject("user") ?: withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/account","GET",token=newToken)}
+                        accountMessage=if(mode=="link") "GitHub account linked successfully." else "Signed in with GitHub successfully."
+                    } catch(e:Exception) {
+                        accountMessage=e.message ?: "GitHub sign-in failed."
+                    } finally {
+                        accountBusy=false
                     }
                 }
             }
@@ -1104,7 +1157,7 @@ class MainActivity:ComponentActivity() {
                                                 }
                                                 accountToken=response.optString("token")
                                                 if(accountToken.isBlank()) throw IllegalStateException("The server did not return a session.")
-                                                prefs.edit().putString("account_token",accountToken).apply()
+                                                securePrefs.edit().putString("account_token",accountToken).apply()
                                                 accountInfo=response.optJSONObject("user")
                                                 accountPassword=""
                                                 accountMessage="Account created and signed in."
@@ -1113,11 +1166,30 @@ class MainActivity:ComponentActivity() {
                                         }
                                     },enabled=!accountBusy,modifier=Modifier.weight(1f)) { Text("REGISTER") }
                                 }
+                                OutlinedButton(onClick={startGitHubAuth("login")},enabled=!accountBusy,modifier=Modifier.fillMaxWidth()) { Text("CONTINUE WITH GITHUB") }
                             } else {
                                 Text("SIGNED-IN ACCOUNT",color=blue,fontSize=11.sp)
                                 Text("Username: "+(accountInfo?.optString("username")?.takeIf{!it.isNullOrBlank()} ?: "Refresh to load"),color=Color.White,fontSize=14.sp)
                                 Text("Role: "+(accountInfo?.optString("role")?.takeIf{!it.isNullOrBlank()} ?: "Unknown"),color=muted,fontSize=12.sp)
                                 Text("Status: "+(accountInfo?.optString("status")?.takeIf{!it.isNullOrBlank()} ?: "Unknown"),color=muted,fontSize=12.sp)
+                                val linkedGitHub=accountInfo?.optString("github_login").orEmpty()
+                                if(linkedGitHub.isBlank() || linkedGitHub=="null") {
+                                    OutlinedButton(onClick={startGitHubAuth("link")},enabled=!accountBusy,modifier=Modifier.fillMaxWidth()) { Text("LINK GITHUB ACCOUNT") }
+                                } else {
+                                    Text("GitHub: @"+linkedGitHub,color=muted,fontSize=12.sp)
+                                    OutlinedButton(onClick={
+                                        if(accountBusy) return@OutlinedButton
+                                        accountBusy=true
+                                        scope.launch {
+                                            try {
+                                                withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/auth/github/unlink","POST",JSONObject(),accountToken)}
+                                                accountInfo=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/account","GET",token=accountToken)}
+                                                accountMessage="GitHub account unlinked. Your password login remains available."
+                                            } catch(e:Exception) { accountMessage=e.message ?: "Could not unlink GitHub." }
+                                            finally { accountBusy=false }
+                                        }
+                                    },enabled=!accountBusy,modifier=Modifier.fillMaxWidth()) { Text("UNLINK GITHUB ACCOUNT") }
+                                }
                                 if(accountInfo?.optString("role")=="creator") {
                                     Button(onClick={
                                         showCreatorDashboard=true
