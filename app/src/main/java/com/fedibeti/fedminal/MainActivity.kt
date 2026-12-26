@@ -930,7 +930,7 @@ class MainActivity:ComponentActivity() {
                     Dialog(onDismissRequest={showCreatorDashboard=false},properties=DialogProperties(usePlatformDefaultWidth=false)) {
                         Column(Modifier.fillMaxSize().padding(14.dp).background(bg,RoundedCornerShape(20.dp)).verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
                             Row(verticalAlignment=Alignment.CenterVertically) {
-                                Text("CREATOR DASHBOARD",color=Color.White,fontSize=20.sp,fontFamily=FontFamily.Monospace)
+                                Text((accountInfo?.optString("role")?.uppercase() ?: "STAFF")+" DASHBOARD",color=Color.White,fontSize=20.sp,fontFamily=FontFamily.Monospace)
                                 Spacer(Modifier.weight(1f))
                                 TextButton(onClick={showCreatorDashboard=false}) { Text("CLOSE",color=blue) }
                             }
@@ -1216,7 +1216,7 @@ class MainActivity:ComponentActivity() {
                                         }
                                     },enabled=!accountBusy,modifier=Modifier.fillMaxWidth()) { Text("UNLINK GITHUB ACCOUNT") }
                                 }
-                                if(accountInfo?.optString("role")=="creator") {
+                                if(accountInfo?.optString("role") in listOf("creator","admin","moderator")) {
                                     Button(onClick={
                                         showCreatorDashboard=true
                                         accountBusy=true
