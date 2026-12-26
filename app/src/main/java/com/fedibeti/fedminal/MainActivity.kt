@@ -1130,7 +1130,7 @@ class MainActivity:ComponentActivity() {
                                         val link=latestRelease.optString("html_url")
                                         if(link.startsWith("https://github.com/")) {
                                             val intent=android.content.Intent(android.content.Intent.ACTION_VIEW,Uri.parse(link))
-                                            context.startActivity(intent)
+                                            this@MainActivity.startActivity(intent)
                                         }
                                     }) { Text("OPEN LATEST RELEASE",color=blue) }
                                 }
@@ -1150,7 +1150,7 @@ class MainActivity:ComponentActivity() {
                                         Text(run.optString("status")+" • "+run.optString("conclusion").ifBlank{"not finished"}+" • "+run.optString("head_branch"),color=muted,fontSize=10.sp)
                                         TextButton(onClick={
                                             val link=run.optString("html_url")
-                                            if(link.startsWith("https://github.com/")) context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,Uri.parse(link)))
+                                            if(link.startsWith("https://github.com/")) this@MainActivity.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,Uri.parse(link)))
                                         }) { Text("OPEN WORKFLOW",color=blue,fontSize=10.sp) }
                                     }
                                 }
