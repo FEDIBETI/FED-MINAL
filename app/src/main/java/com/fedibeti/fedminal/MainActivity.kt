@@ -1202,7 +1202,7 @@ class MainActivity:ComponentActivity() {
                                                 systemGitHubStatus="UNAVAILABLE — "+(e.message ?: "GitHub API check failed.")
                                             }
                                             systemDiagnosticCheckedAt=checked
-                                            systemDiagnosticMessage="Diagnostics complete. Backend health confirms the API endpoint responds; it does not verify D1 migrations or OAuth configuration."
+                                            systemDiagnosticMessage="Diagnostics complete. The health check confirms API availability and a basic D1 query; it does not validate every table, migration, or OAuth configuration."
                                         } finally {
                                             accountBusy=false
                                         }
@@ -1211,7 +1211,7 @@ class MainActivity:ComponentActivity() {
                                 Text(systemDiagnosticMessage,color=muted,fontSize=11.sp)
                                 HorizontalDivider(color=Color(0xFF23344A))
                                 Text("CONFIGURATION NOTES",color=blue,fontSize=10.sp)
-                                Text("• Backend health is a lightweight endpoint check, not a database or migration test.\n• GitHub status checks public repository API access only.\n• Cloudflare secrets, OAuth credentials, database IDs and tokens are never displayed here.\n• Maintenance mode and live configuration editing are not available yet.",color=muted,fontSize=11.sp)
+                                Text("• Backend health runs a simple SELECT 1 query against D1, confirming basic database connectivity; it does not verify every table or migration.\n• GitHub status checks public repository API access only.\n• Cloudflare secrets, OAuth credentials, database IDs and tokens are never displayed here.\n• Maintenance mode and live configuration editing are not available yet.",color=muted,fontSize=11.sp)
                             }
                             if(staffIsCreator && staffDashboardTab=="STAFF") {
                                 Text("STAFF & PERMISSIONS",color=blue,fontSize=11.sp)
