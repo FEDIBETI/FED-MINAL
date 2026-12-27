@@ -20,8 +20,8 @@ function makeEnv(role, actorId = "actor-1") {
             if (target === "ordinary-target") return { id: target, role: "user" };
             return null;
           }
-          if (sql.includes("FROM user_reports WHERE id=?")) return { id: call.values[0] };
-          if (sql.includes("FROM account_appeals WHERE id=?")) return { id: call.values[0], user_id: "ordinary-target" };
+          if (sql.includes("FROM user_reports WHERE id=?")) return call.values[0] === "missing-report" ? null : { id: call.values[0] };
+          if (sql.includes("FROM account_appeals WHERE id=?")) return call.values[0] === "missing-appeal" ? null : { id: call.values[0], user_id: "ordinary-target" };
           return null;
         },
         async all() { return { results: [] }; },
