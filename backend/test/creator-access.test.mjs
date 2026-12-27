@@ -20,6 +20,8 @@ function makeEnv(role, actorId = "actor-1") {
             if (target === "ordinary-target") return { id: target, role: "user" };
             return null;
           }
+          if (sql.includes("FROM user_reports WHERE id=?")) return { id: call.values[0] };
+          if (sql.includes("FROM account_appeals WHERE id=?")) return { id: call.values[0], user_id: "ordinary-target" };
           return null;
         },
         async all() { return { results: [] }; },
@@ -143,4 +145,66 @@ test("Moderation status changes cannot target the Creator account", async () => 
     body: { userId: "creator-target", status: "banned", reason: "Protected account test" }
   });
   assert.equal(response.status, 403);
+});
+
+
+test("Report queues are available to Admins and Moderators, while appeals stay Creator-only", async () => {
+  for (const role of ["admin", "moderator", "creator"]) {
+    const { env } = makeEnv(role);
+    const reports = await call(env, "/creator/reports");
+    assert.equal(reports.status, 200, role + " can review reports");
+  }
+
+  for (const role of ["admin", "moderator", "user"]) {
+    const { env } = makeEnv(role);
+    const appeals = await call(env, "/creator/appeals");
+    assert.equal(appeals.status, 403, role + " cannot review appeals");
+  }
+
+  const { env } = makeEnv("creator");
+  const appeals = await call(env, "/creator/appeals");
+  assert.equal(appeals.status, 200);
+});
+
+test("Report review follows staff permissions and validates report IDs", async () => {
+  for (const role of ["admin", "moderator", "creator"]) {
+    const { env } = makeEnv(role);
+    const reviewed = await call(env, "/creator/report/review", {
+      method: "POST", body: { reportId: "report-1", status: "reviewing", note: "Reviewed by staff" }
+    });
+    assert.equal(reviewed.status, 200, role);
+  }
+
+  const { env: userEnv } = makeEnv("user");
+  const denied = await call(userEnv, "/creator/report/review", {
+    method: "POST", body: { reportId: "report-1", status: "resolved", note: "Not authorized" }
+  });
+  assert.equal(denied.status, 403);
+
+  const { env: creatorEnv } = makeEnv("creator");
+  const missing = await call(creatorEnv, "/creator/report/review", {
+    method: "POST", body: { reportId: "missing-report", status: "resolved" }
+  });
+  assert.equal(missing.status, 404);
+});
+
+test("Appeal decisions are Creator-only and validate appeal IDs", async () => {
+  for (const role of ["admin", "moderator", "user"]) {
+    const { env } = makeEnv(role);
+    const denied = await call(env, "/creator/appeal/review", {
+      method: "POST", body: { appealId: "appeal-1", status: "denied", note: "Review complete" }
+    });
+    assert.equal(denied.status, 403, role);
+  }
+
+  const { env } = makeEnv("creator");
+  const reviewed = await call(env, "/creator/appeal/review", {
+    method: "POST", body: { appealId: "appeal-1", status: "denied", note: "Review complete" }
+  });
+  assert.equal(reviewed.status, 200);
+
+  const missing = await call(env, "/creator/appeal/review", {
+    method: "POST", body: { appealId: "missing-appeal", status: "approved" }
+  });
+  assert.equal(missing.status, 404);
 });
