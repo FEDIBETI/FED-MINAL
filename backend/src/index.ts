@@ -1,4 +1,4 @@
-import { canAccessStaffCapability, type StaffCapability } from "./permissions";
+import { canAccessStaffCapability, type StaffCapability } from "./permissions.ts";
 
 export interface Env {
   DB: D1Database;
