@@ -14,7 +14,7 @@ function makeEnv(role, actorId = "actor-1") {
           if (sql.includes("FROM sessions s JOIN users u")) {
             return { id: actorId, username: "test_actor", role, status: "active", session_id: "session-1" };
           }
-          if (sql.includes("SELECT id,role FROM users WHERE id=?")) return null;
+          if (sql.includes("SELECT id,role FROM users WHERE id=?")) {\n            const target = call.values[0];\n            if (target === "creator-target") return { id: target, role: "creator" };\n            if (target === "ordinary-target") return { id: target, role: "user" };\n            return null;\n          }
           return null;
         },
         async all() { return { results: [] }; },
@@ -88,4 +88,54 @@ test("Role changes are Creator-only and cannot target the acting account", async
     method: "POST", body: { userId: "actor-1", role: "admin", reason: "Attempted self change" }
   });
   assert.equal(selfChange.status, 400);
+});
+
+test("Session revocation blocks self-targeting and protects Creator accounts", async () => {
+  const { env } = makeEnv("creator", "actor-1");
+  const self = await call(env, "/creator/session/revoke", {
+    method: "POST", body: { userId: "actor-1", reason: "Security review required" }
+  });
+  assert.equal(self.status, 400);
+
+  const protectedAccount = await call(env, "/creator/session/revoke", {
+    method: "POST", body: { userId: "creator-target", reason: "Security review required" }
+  });
+  assert.equal(protectedAccount.status, 403);
+});
+
+test("Role management cannot assign Creator or alter a protected Creator account", async () => {
+  const { env } = makeEnv("creator", "actor-1");
+  const invalidRole = await call(env, "/creator/user/role", {
+    method: "POST", body: { userId: "ordinary-target", role: "creator", reason: "Role policy check" }
+  });
+  assert.equal(invalidRole.status, 400);
+
+  const protectedAccount = await call(env, "/creator/user/role", {
+    method: "POST", body: { userId: "creator-target", role: "moderator", reason: "Role policy check" }
+  });
+  assert.equal(protectedAccount.status, 403);
+});
+
+test("Network restrictions require explicit shared-network confirmation and bounded duration", async () => {
+  const { env } = makeEnv("creator");
+  const unconfirmed = await call(env, "/creator/network/restrict", {
+    method: "POST",
+    body: { userId: "ordinary-target", reason: "Repeated verified abuse", durationHours: 24, confirmSharedNetworkImpact: false }
+  });
+  assert.equal(unconfirmed.status, 400);
+
+  const excessiveDuration = await call(env, "/creator/network/restrict", {
+    method: "POST",
+    body: { userId: "ordinary-target", reason: "Repeated verified abuse", durationHours: 721, confirmSharedNetworkImpact: true }
+  });
+  assert.equal(excessiveDuration.status, 400);
+});
+
+test("Moderation status changes cannot target the Creator account", async () => {
+  const { env } = makeEnv("admin");
+  const response = await call(env, "/creator/user/status", {
+    method: "POST",
+    body: { userId: "creator-target", status: "banned", reason: "Protected account test" }
+  });
+  assert.equal(response.status, 403);
 });
