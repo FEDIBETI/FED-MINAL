@@ -14,7 +14,12 @@ function makeEnv(role, actorId = "actor-1") {
           if (sql.includes("FROM sessions s JOIN users u")) {
             return { id: actorId, username: "test_actor", role, status: "active", session_id: "session-1" };
           }
-          if (sql.includes("SELECT id,role FROM users WHERE id=?")) {\n            const target = call.values[0];\n            if (target === "creator-target") return { id: target, role: "creator" };\n            if (target === "ordinary-target") return { id: target, role: "user" };\n            return null;\n          }
+          if (sql.includes("SELECT id,role FROM users WHERE id=?")) {
+            const target = call.values[0];
+            if (target === "creator-target") return { id: target, role: "creator" };
+            if (target === "ordinary-target") return { id: target, role: "user" };
+            return null;
+          }
           return null;
         },
         async all() { return { results: [] }; },
