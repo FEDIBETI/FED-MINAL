@@ -208,3 +208,30 @@ test("Appeal decisions are Creator-only and validate appeal IDs", async () => {
   });
   assert.equal(missing.status, 404);
 });
+
+test("Account endpoint requires a valid session and returns the signed-in profile", async () => {
+  const { env: anonymousEnv } = makeEnv("user");
+  const anonymous = await call(anonymousEnv, "/account", { token: null });
+  assert.equal(anonymous.status, 401);
+
+  const { env } = makeEnv("creator", "actor-1");
+  const response = await call(env, "/account");
+  assert.equal(response.status, 200);
+  const profile = await response.json();
+  assert.equal(profile.id, "actor-1");
+  assert.equal(profile.username, "test_actor");
+  assert.equal(profile.role, "creator");
+  assert.equal(profile.status, "active");
+});
+
+test("Logout revokes the current session and is safe to repeat without a session", async () => {
+  const { env, calls } = makeEnv("user");
+  const response = await call(env, "/auth/logout", { method: "POST" });
+  assert.equal(response.status, 200);
+  assert.ok(calls.some(entry => entry.sql.includes("UPDATE sessions SET revoked_at=? WHERE id=?")));
+
+  const { env: anonymousEnv } = makeEnv("user");
+  const anonymous = await call(anonymousEnv, "/auth/logout", { method: "POST", token: null });
+  assert.equal(anonymous.status, 200);
+  assert.deepEqual(await anonymous.json(), { ok: true });
+});
