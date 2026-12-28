@@ -235,3 +235,29 @@ test("Logout revokes the current session and is safe to repeat without a session
   assert.equal(anonymous.status, 200);
   assert.deepEqual(await anonymous.json(), { ok: true });
 });
+
+test("Registration rejects invalid usernames and passwords before creating accounts", async () => {
+  const { env, calls } = makeEnv("user");
+  const shortPassword = await call(env, "/auth/register", {
+    method: "POST", token: null,
+    body: { username: "valid_user", password: "short", confirmPassword: "short" }
+  });
+  assert.equal(shortPassword.status, 400);
+
+  const invalidUsername = await call(env, "/auth/register", {
+    method: "POST", token: null,
+    body: { username: "bad name", password: "long-enough-password", confirmPassword: "long-enough-password" }
+  });
+  assert.equal(invalidUsername.status, 400);
+  assert.equal(calls.length, 0);
+});
+
+test("Login returns a generic unauthorized response for unknown accounts", async () => {
+  const { env } = makeEnv("user");
+  const response = await call(env, "/auth/login", {
+    method: "POST", token: null,
+    body: { username: "unknown_user", password: "long-enough-password" }
+  });
+  assert.equal(response.status, 401);
+  assert.match((await response.json()).error, /Invalid credentials or account unavailable/);
+});
