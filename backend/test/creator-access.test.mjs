@@ -261,3 +261,29 @@ test("Login returns a generic unauthorized response for unknown accounts", async
   assert.equal(response.status, 401);
   assert.match((await response.json()).error, /Invalid credentials or account unavailable/);
 });
+
+test("Report submission requires authentication and validates report details", async () => {
+  const { env: anonymousEnv } = makeEnv("user");
+  const anonymous = await call(anonymousEnv, "/reports", {
+    method: "POST", token: null,
+    body: { targetUsername: "other_user", category: "spam", description: "This is a sufficiently detailed report." }
+  });
+  assert.equal(anonymous.status, 401);
+
+  const { env } = makeEnv("user");
+  const invalid = await call(env, "/reports", {
+    method: "POST",
+    body: { targetUsername: "other_user", category: "invalid", description: "too short" }
+  });
+  assert.equal(invalid.status, 400);
+});
+
+test("Appeal submission validates credentials and message length before lookup", async () => {
+  const { env, calls } = makeEnv("user");
+  const invalid = await call(env, "/appeals", {
+    method: "POST", token: null,
+    body: { username: "test_actor", password: "long-enough-password", message: "not enough detail" }
+  });
+  assert.equal(invalid.status, 400);
+  assert.equal(calls.length, 0);
+});
