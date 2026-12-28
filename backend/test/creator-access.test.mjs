@@ -20,6 +20,13 @@ function makeEnv(role, actorId = "actor-1") {
             if (target === "ordinary-target") return { id: target, role: "user" };
             return null;
           }
+          if (sql.includes("SELECT id FROM users WHERE id=?")) {
+            const target = call.values[0];
+            return target === actorId || target === "ordinary-target" ? { id: target } : null;
+          }
+          if (sql.includes("SELECT id FROM users WHERE username_key=?")) {
+            return call.values[0] === "ordinary_user" ? { id: "ordinary-target" } : null;
+          }
           if (sql.includes("FROM user_reports WHERE id=?")) return call.values[0] === "missing-report" ? null : { id: call.values[0] };
           if (sql.includes("FROM account_appeals WHERE id=?")) return call.values[0] === "missing-appeal" ? null : { id: call.values[0], user_id: "ordinary-target" };
           return null;
@@ -286,4 +293,21 @@ test("Appeal submission validates credentials and message length before lookup",
   });
   assert.equal(invalid.status, 400);
   assert.equal(calls.length, 0);
+});
+
+
+test("Report submission rejects missing targets and prevents self-reporting", async () => {
+  const { env: missingEnv } = makeEnv("user");
+  const missing = await call(missingEnv, "/reports", {
+    method: "POST",
+    body: { targetUsername: "does_not_exist", category: "spam", description: "This report contains enough detail to pass validation." }
+  });
+  assert.equal(missing.status, 404);
+
+  const { env: selfEnv } = makeEnv("user", "actor-1");
+  const self = await call(selfEnv, "/reports", {
+    method: "POST",
+    body: { targetUserId: "actor-1", category: "spam", description: "This report contains enough detail to pass validation." }
+  });
+  assert.equal(self.status, 400);
 });
