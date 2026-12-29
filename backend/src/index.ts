@@ -88,8 +88,9 @@ async function handler(req:Request,env:Env):Promise<Response> {
   }
   if(path==="/auth/register" && req.method==="POST") {
     const body=await req.json<any>().catch(()=>null); if(!body) return json({error:"Invalid JSON"},400);
-    const username=String(body.username||"").trim(), password=String(body.password||"");
+    const username=String(body.username||"").trim(), password=String(body.password||""), confirmPassword=String(body.confirmPassword||"");
     if(!validUsername(username)||password.length<12||password.length>128) return json({error:"Use a 3–24 character username (letters, numbers, underscore) and a password of 12–128 characters."},400);
+    if(password!==confirmPassword) return json({error:"Passwords do not match."},400);
     const usernameKey=username.toLowerCase(), salt=b64(bytes(16)), hash=await passwordHash(password,salt), userId=id(), t=now();
     try { await env.DB.prepare("INSERT INTO users(id,username,username_key,password_hash,password_salt,created_at,updated_at) VALUES(?,?,?,?,?,?,?)").bind(userId,username,usernameKey,hash,salt,t,t).run(); }
     catch { return json({error:"That username is unavailable."},409); }
