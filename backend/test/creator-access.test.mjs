@@ -311,3 +311,15 @@ test("Report submission rejects missing targets and prevents self-reporting", as
   });
   assert.equal(self.status, 400);
 });
+
+
+test("Registration rejects mismatched password confirmation before creating accounts", async () => {
+  const { env, calls } = makeEnv("user");
+  const response = await call(env, "/auth/register", {
+    method: "POST", token: null,
+    body: { username: "valid_user", password: "long-enough-password", confirmPassword: "different-long-password" }
+  });
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /Passwords do not match/);
+  assert.equal(calls.length, 0);
+});
