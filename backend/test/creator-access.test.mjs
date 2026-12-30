@@ -352,3 +352,20 @@ test("Oversized JSON request bodies are rejected before database access", async 
   assert.equal(response.status, 400);
   assert.equal(calls.length, 0);
 });
+
+
+test("GitHub OAuth start removes expired state and handoff records", async () => {
+  const { env, calls } = makeEnv("user");
+  env.GITHUB_CLIENT_ID = "test-client";
+  env.GITHUB_OAUTH_REDIRECT_URI = "https://api.example.test/auth/github/callback";
+  const response = await call(env, "/auth/github/start", { token: null });
+  assert.equal(response.status, 200);
+  const cleanupState = calls.findIndex(entry => entry.sql.includes("DELETE FROM github_oauth_states WHERE expires_at<=?"));
+  const cleanupHandoff = calls.findIndex(entry => entry.sql.includes("DELETE FROM github_oauth_handoffs WHERE expires_at<=?"));
+  const insertState = calls.findIndex(entry => entry.sql.includes("INSERT INTO github_oauth_states"));
+  assert.ok(cleanupState >= 0 && cleanupState < insertState);
+  assert.ok(cleanupHandoff >= 0 && cleanupHandoff < insertState);
+  const data = await response.json();
+  assert.ok(data.authorizationUrl.startsWith("https://github.com/login/oauth/authorize?"));
+  assert.equal(data.expiresIn, 600);
+});
