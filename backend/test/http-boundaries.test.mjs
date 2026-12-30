@@ -69,3 +69,26 @@ test("Health endpoint reports database unavailability without leaking details", 
     database: "unavailable"
   });
 });
+
+test("Healthy database returns a minimal health response with security headers", async () => {
+  const healthyEnv = {
+    ...env,
+    DB: {
+      prepare(sql) {
+        assert.equal(sql, "SELECT 1 AS ok");
+        return { async first() { return { ok: 1 }; } };
+      }
+    }
+  };
+  const response = await worker.fetch(new Request("https://api.example.test/health"), healthyEnv);
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    ok: true,
+    service: "FED-MINAL API",
+    database: "connected"
+  });
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(response.headers.get("access-control-allow-origin"), "https://app.example.test");
+});
