@@ -180,3 +180,48 @@ test("Registration rate limit blocks excess attempts before account creation", a
   assert.ok(statements.some(sql => sql.includes("INSERT INTO rate_limits")));
   assert.equal(statements.some(sql => sql.includes("INSERT INTO users")), false);
 });
+
+test("Login rate limit blocks excess attempts before credential lookup", async () => {
+  const statements = [];
+  const limitedEnv = {
+    ...env,
+    IP_HASH_SECRET: "test-rate-limit-secret",
+    DB: {
+      prepare(sql) {
+        statements.push(sql);
+        return {
+          bind() {
+            return {
+              async first() {
+                if (sql.includes("FROM ip_restrictions")) return null;
+                if (sql.includes("INSERT INTO rate_limits")) return { request_count: 11 };
+                return null;
+              },
+              async run() { return { success: true }; }
+            };
+          }
+        };
+      }
+    }
+  };
+
+  const response = await worker.fetch(new Request("https://api.example.test/auth/login", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "CF-Connecting-IP": "203.0.113.26"
+    },
+    body: JSON.stringify({
+      username: "valid_user",
+      password: "long-enough-password"
+    })
+  }), limitedEnv);
+
+  assert.equal(response.status, 429);
+  assert.deepEqual(await response.json(), {
+    error: "Too many attempts. Please wait before trying again."
+  });
+  assert.ok(statements.some(sql => sql.includes("INSERT INTO rate_limits")));
+  assert.equal(statements.some(sql => sql.includes("FROM users")), false);
+});
+
