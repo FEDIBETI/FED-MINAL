@@ -283,3 +283,15 @@ test("Oversized declared JSON bodies are rejected before reading or database acc
   assert.equal(response.status, 400);
   assert.deepEqual(await response.json(), { error: "Invalid JSON" });
 });
+
+test("Oversized streamed JSON bodies are rejected before database access", async () => {
+  const body = " ".repeat(16 * 1024 + 1);
+  const response = await worker.fetch(new Request("https://api.example.test/auth/register", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body
+  }), env);
+
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), { error: "Invalid JSON" });
+});
