@@ -14,7 +14,7 @@ This is the Cloudflare Workers + D1 backend foundation. It is not deployed yet.
 - Creator-only staff directory listing for current administrators and moderators; staff role changes remain Creator-only and audited.
 - Creator-only active-session listing and session revocation for a selected non-Creator account. Each revocation requires a reason, protects the Creator account and writes an audit event; session listings do not expose raw IP addresses or device fingerprints.
 - Account status changes revoke all target sessions. Creator accounts cannot be moderated through this endpoint; a creator cannot modify their own account.
-- No credentials or privileged authorization are embedded in the Android app.
+- Scheduled maintenance runs every six hours: expired OAuth state/handoffs and rate-limit buckets are deleted, expired or long-revoked sessions are pruned, and network observations older than 30 days are removed. Moderation and audit history is retained.\n- No credentials or privileged authorization are embedded in the Android app.
 
 ## Required Cloudflare setup
 1. Create a Cloudflare D1 database named `fed-minal`.
