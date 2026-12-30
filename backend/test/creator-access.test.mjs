@@ -389,3 +389,20 @@ test("Scheduled maintenance cleans expired temporary records and stale network o
   assert.equal(rateLimits.values[0], sessions.values[0] - 24 * 60 * 60);
   assert.equal(networks.values[0], sessions.values[0] - 30 * 24 * 60 * 60);
 });
+
+
+test("Unexpected backend errors retain CORS and security response headers", async () => {
+  const { env } = makeEnv("user");
+  env.DB.prepare = () => { throw new Error("simulated database failure"); };
+  const response = await worker.fetch(new Request("https://api.example.test/account", {
+    headers: {
+      Authorization: "Bearer test-session",
+      Origin: "https://github.com/FEDIBETI/FED-MINAL"
+    }
+  }), env);
+  assert.equal(response.status, 500);
+  assert.equal(response.headers.get("access-control-allow-origin"), "https://github.com/FEDIBETI/FED-MINAL");
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+  assert.deepEqual(await response.json(), { error: "Internal server error" });
+});
