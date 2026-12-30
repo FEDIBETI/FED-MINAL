@@ -23,6 +23,8 @@ CREATE TABLE IF NOT EXISTS sessions (
   revoked_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS sessions_user_idx ON sessions(user_id);
+CREATE INDEX IF NOT EXISTS sessions_expiry_idx ON sessions(expires_at);
+CREATE INDEX IF NOT EXISTS sessions_revoked_expiry_idx ON sessions(revoked_at, expires_at);
 
 CREATE TABLE IF NOT EXISTS moderation_actions (
   id TEXT PRIMARY KEY,
@@ -74,6 +76,8 @@ CREATE TABLE IF NOT EXISTS github_oauth_states (
   expires_at INTEGER NOT NULL
 );
 
+CREATE INDEX IF NOT EXISTS github_oauth_states_expiry_idx ON github_oauth_states(expires_at);
+
 CREATE TABLE IF NOT EXISTS github_oauth_handoffs (
   flow_hash TEXT PRIMARY KEY,
   user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
@@ -89,6 +93,8 @@ CREATE TABLE IF NOT EXISTS rate_limits (
   request_count INTEGER NOT NULL
 );
 
+
+CREATE INDEX IF NOT EXISTS rate_limits_window_idx ON rate_limits(window_start);
 
 CREATE TABLE IF NOT EXISTS user_reports (
   id TEXT PRIMARY KEY,
