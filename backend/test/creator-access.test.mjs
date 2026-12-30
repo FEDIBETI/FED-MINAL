@@ -341,3 +341,14 @@ test("Login rejects malformed username and password lengths before database look
   }
   assert.equal(calls.length, 0);
 });
+
+
+test("Oversized JSON request bodies are rejected before database access", async () => {
+  const { env, calls } = makeEnv("user");
+  const response = await call(env, "/auth/register", {
+    method: "POST", token: null,
+    body: { username: "valid_user", password: "long-enough-password", confirmPassword: "long-enough-password", extra: "x".repeat(17 * 1024) }
+  });
+  assert.equal(response.status, 400);
+  assert.equal(calls.length, 0);
+});
