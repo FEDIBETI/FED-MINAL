@@ -323,3 +323,21 @@ test("Registration rejects mismatched password confirmation before creating acco
   assert.match((await response.json()).error, /Passwords do not match/);
   assert.equal(calls.length, 0);
 });
+
+test("Login rejects malformed username and password lengths before database lookup", async () => {
+  const { env, calls } = makeEnv("user");
+  const cases = [
+    { username: "ab", password: "long-enough-password" },
+    { username: "a".repeat(25), password: "long-enough-password" },
+    { username: "valid_user", password: "short" },
+    { username: "valid_user", password: "p".repeat(129) }
+  ];
+  for (const body of cases) {
+    const response = await call(env, "/auth/login", {
+      method: "POST", token: null, body
+    });
+    assert.equal(response.status, 401);
+    assert.match((await response.json()).error, /Invalid credentials or account unavailable/);
+  }
+  assert.equal(calls.length, 0);
+});
