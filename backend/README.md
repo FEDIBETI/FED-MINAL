@@ -30,7 +30,7 @@ The API foundation is not yet production-ready. GitHub OAuth login/link/unlink n
 
 ## API (current foundation)
 - `GET /health`
-- `POST /auth/register` JSON: `{"username":"...","password":"..."}`
+- `POST /auth/register` JSON: `{"username":"...","password":"...","confirmPassword":"..."}`
 - `POST /auth/login` JSON: `{"username":"...","password":"..."}`
 - `GET /auth/github/start?mode=login` to begin GitHub login; use `mode=link` with an existing Bearer session to link an identity. The response contains an authorization URL and short-lived one-time flow ID.
 - `GET /auth/github/callback` (GitHub OAuth callback; completes verification without exposing a session token)
