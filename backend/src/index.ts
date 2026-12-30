@@ -442,7 +442,13 @@ async function scheduledCleanup(env:Env) {
 export default {
   async fetch(req:Request,env:Env) {
     try { const response=await handler(req,env); const headers=new Headers(response.headers); for(const [k,v] of Object.entries(cors(req,env))) headers.set(k,v); return new Response(response.body,{status:response.status,headers}); }
-    catch { return json({error:"Internal server error"},500); }
+    catch {
+      const headers=new Headers(cors(req,env));
+      headers.set("content-type","application/json; charset=utf-8");
+      headers.set("cache-control","no-store");
+      headers.set("x-content-type-options","nosniff");
+      return new Response(JSON.stringify({error:"Internal server error"}),{status:500,headers});
+    }
   },
   async scheduled(_controller:ScheduledController,env:Env,_ctx:ExecutionContext) {
     await scheduledCleanup(env);
