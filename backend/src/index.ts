@@ -429,7 +429,22 @@ async function createSession(env:Env,userId:string) {
   const user=await env.DB.prepare("SELECT id,username,role,status,github_login FROM users WHERE id=?").bind(userId).first<any>();
   return json({token,expiresAt:t+60*60*24*30,user});
 }
-export default { async fetch(req:Request,env:Env) {
-  try { const response=await handler(req,env); const headers=new Headers(response.headers); for(const [k,v] of Object.entries(cors(req,env))) headers.set(k,v); return new Response(response.body,{status:response.status,headers}); }
-  catch { return json({error:"Internal server error"},500); }
-} };
+async function scheduledCleanup(env:Env) {
+  const t=now(), retentionCutoff=t-30*24*60*60;
+  await Promise.all([
+    env.DB.prepare("DELETE FROM github_oauth_states WHERE expires_at<=?").bind(t).run(),
+    env.DB.prepare("DELETE FROM github_oauth_handoffs WHERE expires_at<=?").bind(t).run(),
+    env.DB.prepare("DELETE FROM sessions WHERE expires_at<=? OR (revoked_at IS NOT NULL AND revoked_at<=?)").bind(t,retentionCutoff).run(),
+    env.DB.prepare("DELETE FROM rate_limits WHERE window_start<=?").bind(t-24*60*60).run(),
+    env.DB.prepare("DELETE FROM user_networks WHERE last_seen_at<=?").bind(retentionCutoff).run()
+  ]);
+}
+export default {
+  async fetch(req:Request,env:Env) {
+    try { const response=await handler(req,env); const headers=new Headers(response.headers); for(const [k,v] of Object.entries(cors(req,env))) headers.set(k,v); return new Response(response.body,{status:response.status,headers}); }
+    catch { return json({error:"Internal server error"},500); }
+  },
+  async scheduled(_controller:ScheduledController,env:Env,_ctx:ExecutionContext) {
+    await scheduledCleanup(env);
+  }
+};
