@@ -102,3 +102,35 @@ test("GitHub OAuth callback rejects missing code or state before database access
     });
   }
 });
+
+
+test("GitHub OAuth callback rejects an unknown state before contacting GitHub", async () => {
+  const statements = [];
+  const stateEnv = {
+    ...env,
+    DB: {
+      prepare(sql) {
+        statements.push(sql);
+        return {
+          bind(...values) {
+            return {
+              async first() { return null; },
+              async run() { return { success: true }; }
+            };
+          }
+        };
+      }
+    }
+  };
+
+  const response = await worker.fetch(new Request(
+    "https://api.example.test/auth/github/callback?code=authorization-code&state=unknown-state"
+  ), stateEnv);
+
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), {
+    error: "OAuth state is invalid, expired, or already used. Start again."
+  });
+  assert.equal(statements.length, 1);
+  assert.match(statements[0], /^DELETE FROM github_oauth_states WHERE state_hash=\? AND expires_at>\? RETURNING/);
+});
