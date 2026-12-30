@@ -47,6 +47,26 @@ async function passwordHash(password:string,salt:string) {
   return b64(new Uint8Array(bits));
 }
 function validUsername(v:string) { return /^[A-Za-z0-9_]{3,24}$/.test(v); }
+async function readJson(req:Request):Promise<any|null> {
+  const declared=Number(req.headers.get("content-length")||0);
+  if(declared>16*1024) return null;
+  if(!req.body) return null;
+  const reader=req.body.getReader(), chunks:Uint8Array[]=[];
+  let total=0;
+  try {
+    while(true) {
+      const {done,value}=await reader.read();
+      if(done) break;
+      total+=value.byteLength;
+      if(total>16*1024) { await reader.cancel(); return null; }
+      chunks.push(value);
+    }
+  } catch { return null; }
+  const bytes=new Uint8Array(total); let offset=0;
+  for(const chunk of chunks) { bytes.set(chunk,offset); offset+=chunk.byteLength; }
+  try { const parsed=JSON.parse(new TextDecoder().decode(bytes)); return parsed&&typeof parsed==="object"&&!Array.isArray(parsed)?parsed:null; }
+  catch { return null; }
+}
 function cors(req:Request,env:Env) {
   const origin=req.headers.get("Origin")||"";
   const allowed=env.APP_ORIGIN||"";
@@ -87,7 +107,7 @@ async function handler(req:Request,env:Env):Promise<Response> {
     if(!await rateLimit(req,env,rate.scope,rate.limit)) return json({error:"Too many attempts. Please wait before trying again."},429);
   }
   if(path==="/auth/register" && req.method==="POST") {
-    const body=await req.json<any>().catch(()=>null); if(!body) return json({error:"Invalid JSON"},400);
+    const body=await readJson(req); if(!body) return json({error:"Invalid JSON"},400);
     const username=String(body.username||"").trim(), password=String(body.password||""), confirmPassword=String(body.confirmPassword||"");
     if(!validUsername(username)||password.length<12||password.length>128) return json({error:"Use a 3–24 character username (letters, numbers, underscore) and a password of 12–128 characters."},400);
     if(password!==confirmPassword) return json({error:"Passwords do not match."},400);
@@ -98,7 +118,7 @@ async function handler(req:Request,env:Env):Promise<Response> {
     return createSession(env,userId);
   }
   if(path==="/auth/login" && req.method==="POST") {
-    const body=await req.json<any>().catch(()=>null); if(!body) return json({error:"Invalid JSON"},400);
+    const body=await readJson(req); if(!body) return json({error:"Invalid JSON"},400);
     const usernameKey=String(body.username||"").trim().toLowerCase(), password=String(body.password||"");
     if(usernameKey.length<3 || usernameKey.length>24 || password.length<12 || password.length>128) return json({error:"Invalid credentials or account unavailable."},401);
     const user=await env.DB.prepare("SELECT id,password_hash,password_salt,status FROM users WHERE username_key=?").bind(usernameKey).first<any>();
@@ -140,7 +160,7 @@ async function handler(req:Request,env:Env):Promise<Response> {
   }
   if(path==="/auth/github/poll" && req.method==="POST") {
     if(!await rateLimit(req,env,"github-poll",450,600)) return json({error:"Too many sign-in checks. Try again later."},429);
-    const body=await req.json<any>().catch(()=>null), flowId=String(body?.flowId||"");
+    const body=await readJson(req), flowId=String(body?.flowId||"");
     if(!/^[A-Za-z0-9_-]{40,60}$/.test(flowId)) return json({error:"Invalid sign-in flow."},400);
     const flowHash=await digest(flowId), t=now();
     const ready=await env.DB.prepare("DELETE FROM github_oauth_handoffs WHERE flow_hash=? AND completed_at IS NOT NULL AND expires_at>? RETURNING user_id").bind(flowHash,t).first<any>();
@@ -210,7 +230,7 @@ async function handler(req:Request,env:Env):Promise<Response> {
     return json({ok:true,linked:false});
   }
   if(path==="/appeals" && req.method==="POST") {
-    const body=await req.json<any>().catch(()=>null); if(!body) return json({error:"Invalid JSON"},400);
+    const body=await readJson(req); if(!body) return json({error:"Invalid JSON"},400);
     const usernameKey=String(body.username||"").trim().toLowerCase(), password=String(body.password||""), message=String(body.message||"").trim().slice(0,2000);
     if(!usernameKey || password.length<12 || message.length<30) return json({error:"Enter your account username, password, and an appeal message of at least 30 characters."},400);
     const user=await env.DB.prepare("SELECT id,password_hash,password_salt,status FROM users WHERE username_key=?").bind(usernameKey).first<any>();
@@ -225,7 +245,7 @@ async function handler(req:Request,env:Env):Promise<Response> {
   }
   if(path==="/reports" && req.method==="POST") {
     const reporter=await sessionUser(req,env); if(!reporter) return json({error:"Sign in to submit a report."},401);
-    const body=await req.json<any>().catch(()=>null); if(!body) return json({error:"Invalid JSON"},400);
+    const body=await readJson(req); if(!body) return json({error:"Invalid JSON"},400);
     const targetId=String(body.targetUserId||"").trim();
     const targetUsername=String(body.targetUsername||"").trim().toLowerCase();
     const category=String(body.category||"").trim();
@@ -314,7 +334,7 @@ async function handler(req:Request,env:Env):Promise<Response> {
       (path==="/creator/network/restrict" || path==="/creator/network/revoke") ? "network.manage" :
       path==="/creator/session/revoke" ? "security.manage" : null;
     if(!actor || !capability || !canAccessStaffCapability(actor.role,capability)) return json({error:"Forbidden"},403);
-    const body=await req.json<any>().catch(()=>null); if(!body) return json({error:"Invalid JSON"},400);
+    const body=await readJson(req); if(!body) return json({error:"Invalid JSON"},400);
     if(path==="/creator/session/revoke") {
       const target=String(body.userId||"").trim(), reason=String(body.reason||"").trim().slice(0,500);
       if(!target || reason.length<10) return json({error:"Provide a target user and a reason of at least 10 characters."},400);
