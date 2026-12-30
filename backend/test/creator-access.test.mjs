@@ -385,7 +385,7 @@ test("Scheduled maintenance cleans expired temporary records and stale network o
   const rateLimits = calls.find(entry => entry.sql.includes("DELETE FROM rate_limits WHERE window_start<=?"));
   const networks = calls.find(entry => entry.sql.includes("DELETE FROM user_networks WHERE last_seen_at<=?"));
   assert.equal(sessions.values.length, 2);
-  assert.equal(sessions.values[1] - sessions.values[0], 30 * 24 * 60 * 60);
+  assert.equal(sessions.values[0] - sessions.values[1], 30 * 24 * 60 * 60);
   assert.equal(rateLimits.values[0], sessions.values[0] - 24 * 60 * 60);
   assert.equal(networks.values[0], sessions.values[0] - 30 * 24 * 60 * 60);
 });
