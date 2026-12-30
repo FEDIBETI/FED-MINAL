@@ -369,3 +369,15 @@ test("GitHub OAuth start removes expired state and handoff records", async () =>
   assert.ok(data.authorizationUrl.startsWith("https://github.com/login/oauth/authorize?"));
   assert.equal(data.expiresIn, 600);
 });
+
+
+test("Scheduled maintenance cleans expired temporary records and stale network observations", async () => {
+  const { env, calls } = makeEnv("user");
+  await worker.scheduled({}, env, {});
+  const sql = calls.map(entry => entry.sql);
+  assert.ok(sql.some(statement => statement.includes("DELETE FROM github_oauth_states WHERE expires_at<=?")));
+  assert.ok(sql.some(statement => statement.includes("DELETE FROM github_oauth_handoffs WHERE expires_at<=?")));
+  assert.ok(sql.some(statement => statement.includes("DELETE FROM sessions WHERE expires_at<=?")));
+  assert.ok(sql.some(statement => statement.includes("DELETE FROM rate_limits WHERE window_start<=?")));
+  assert.ok(sql.some(statement => statement.includes("DELETE FROM user_networks WHERE last_seen_at<=?")));
+});
