@@ -142,6 +142,9 @@ async function handler(req:Request,env:Env):Promise<Response> {
   }
   if(path==="/auth/github/start" && req.method==="GET") {
     if(!env.GITHUB_CLIENT_ID || !env.GITHUB_OAUTH_REDIRECT_URI) return json({error:"GitHub OAuth is not configured."},503);
+    const cleanupTime=now();
+    await env.DB.prepare("DELETE FROM github_oauth_states WHERE expires_at<=?").bind(cleanupTime).run();
+    await env.DB.prepare("DELETE FROM github_oauth_handoffs WHERE expires_at<=?").bind(cleanupTime).run();
     const mode=url.searchParams.get("mode")==="link"?"link":"login";
     const linkedUser=mode==="link"?await sessionUser(req,env):null;
     if(mode==="link" && !linkedUser) return json({error:"Sign in before linking GitHub."},401);
