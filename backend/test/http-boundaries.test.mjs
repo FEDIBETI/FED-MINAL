@@ -295,3 +295,28 @@ test("Oversized streamed JSON bodies are rejected before database access", async
   assert.equal(response.status, 400);
   assert.deepEqual(await response.json(), { error: "Invalid JSON" });
 });
+
+
+test("A JSON body exactly at the 16 KB limit is parsed normally", async () => {
+  const payload = {
+    username: "x",
+    password: "long-enough-password",
+    confirmPassword: "long-enough-password",
+    padding: ""
+  };
+  const base = JSON.stringify(payload);
+  payload.padding = "a".repeat(16 * 1024 - base.length);
+  const body = JSON.stringify(payload);
+  assert.equal(new TextEncoder().encode(body).byteLength, 16 * 1024);
+
+  const response = await worker.fetch(new Request("https://api.example.test/auth/register", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body
+  }), env);
+
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), {
+    error: "Use a 3–24 character username (letters, numbers, underscore) and a password of 12–128 characters."
+  });
+});
