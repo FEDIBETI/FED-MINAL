@@ -270,3 +270,16 @@ test("Login rate limit allows the final permitted attempt to reach credential va
   assert.ok(statements.some(sql => sql.includes("FROM users WHERE username_key=?")));
 });
 
+test("Oversized declared JSON bodies are rejected before reading or database access", async () => {
+  const response = await worker.fetch(new Request("https://api.example.test/auth/register", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "content-length": String(16 * 1024 + 1)
+    },
+    body: "{}"
+  }), env);
+
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), { error: "Invalid JSON" });
+});
