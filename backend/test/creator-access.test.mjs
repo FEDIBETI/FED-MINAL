@@ -397,11 +397,11 @@ test("Unexpected backend errors retain CORS and security response headers", asyn
   const response = await worker.fetch(new Request("https://api.example.test/account", {
     headers: {
       Authorization: "Bearer test-session",
-      Origin: "https://github.com/FEDIBETI/FED-MINAL"
+      Origin: "https://example.test"
     }
   }), env);
   assert.equal(response.status, 500);
-  assert.equal(response.headers.get("access-control-allow-origin"), "https://github.com/FEDIBETI/FED-MINAL");
+  assert.equal(response.headers.get("access-control-allow-origin"), "https://example.test");
   assert.equal(response.headers.get("cache-control"), "no-store");
   assert.equal(response.headers.get("x-content-type-options"), "nosniff");
   assert.deepEqual(await response.json(), { error: "Internal server error" });
