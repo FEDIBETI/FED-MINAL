@@ -100,6 +100,7 @@ async function handler(req:Request,env:Env):Promise<Response> {
   if(path==="/auth/login" && req.method==="POST") {
     const body=await req.json<any>().catch(()=>null); if(!body) return json({error:"Invalid JSON"},400);
     const usernameKey=String(body.username||"").trim().toLowerCase(), password=String(body.password||"");
+    if(usernameKey.length<3 || usernameKey.length>24 || password.length<12 || password.length>128) return json({error:"Invalid credentials or account unavailable."},401);
     const user=await env.DB.prepare("SELECT id,password_hash,password_salt,status FROM users WHERE username_key=?").bind(usernameKey).first<any>();
     if(!user||!user.password_hash||user.status!=="active"||await passwordHash(password,user.password_salt)!==user.password_hash) return json({error:"Invalid credentials or account unavailable."},401);
     await recordUserNetwork(req,env,user.id);
