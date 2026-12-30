@@ -46,3 +46,26 @@ test("Unknown routes return a JSON 404 without touching the database", async () 
   assert.equal(response.headers.get("content-type"), "application/json; charset=utf-8");
   assert.deepEqual(await response.json(), { error: "Not found" });
 });
+
+test("Malformed JSON and non-object JSON payloads are rejected safely", async () => {
+  for (const body of ["{invalid-json", "[]", "null"]) {
+    const response = await worker.fetch(new Request("https://api.example.test/auth/register", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body
+    }), env);
+    assert.equal(response.status, 400, body);
+    assert.deepEqual(await response.json(), { error: "Invalid JSON" });
+  }
+});
+
+test("Health endpoint reports database unavailability without leaking details", async () => {
+  const response = await worker.fetch(new Request("https://api.example.test/health"), env);
+
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), {
+    ok: false,
+    service: "FED-MINAL API",
+    database: "unavailable"
+  });
+});
