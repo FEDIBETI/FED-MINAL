@@ -1,0 +1,48 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import worker from "../src/index.ts";
+
+const env = {
+  APP_ORIGIN: "https://app.example.test",
+  IP_HASH_SECRET: "",
+  DB: {
+    prepare() {
+      throw new Error("Database must not be accessed by this test.");
+    }
+  }
+};
+
+test("CORS preflight returns the configured app origin and allowed headers", async () => {
+  const response = await worker.fetch(new Request("https://api.example.test/account", {
+    method: "OPTIONS",
+    headers: {
+      Origin: "https://app.example.test",
+      "Access-Control-Request-Method": "POST",
+      "Access-Control-Request-Headers": "content-type,authorization"
+    }
+  }), env);
+
+  assert.equal(response.status, 204);
+  assert.equal(response.headers.get("access-control-allow-origin"), "https://app.example.test");
+  assert.equal(response.headers.get("access-control-allow-methods"), "GET,POST,OPTIONS");
+  assert.equal(response.headers.get("access-control-allow-headers"), "content-type,authorization");
+  assert.equal(response.headers.get("vary"), "Origin");
+});
+
+test("CORS does not reflect an untrusted request origin", async () => {
+  const response = await worker.fetch(new Request("https://api.example.test/unknown", {
+    headers: { Origin: "https://untrusted.example" }
+  }), env);
+
+  assert.equal(response.status, 404);
+  assert.equal(response.headers.get("access-control-allow-origin"), "https://app.example.test");
+  assert.notEqual(response.headers.get("access-control-allow-origin"), "https://untrusted.example");
+});
+
+test("Unknown routes return a JSON 404 without touching the database", async () => {
+  const response = await worker.fetch(new Request("https://api.example.test/not-a-route"), env);
+
+  assert.equal(response.status, 404);
+  assert.equal(response.headers.get("content-type"), "application/json; charset=utf-8");
+  assert.deepEqual(await response.json(), { error: "Not found" });
+});
