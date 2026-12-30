@@ -102,7 +102,10 @@ async function handler(req:Request,env:Env):Promise<Response> {
     const usernameKey=String(body.username||"").trim().toLowerCase(), password=String(body.password||"");
     if(usernameKey.length<3 || usernameKey.length>24 || password.length<12 || password.length>128) return json({error:"Invalid credentials or account unavailable."},401);
     const user=await env.DB.prepare("SELECT id,password_hash,password_salt,status FROM users WHERE username_key=?").bind(usernameKey).first<any>();
-    if(!user||!user.password_hash||user.status!=="active"||await passwordHash(password,user.password_salt)!==user.password_hash) return json({error:"Invalid credentials or account unavailable."},401);
+    // Run the same PBKDF2 work for unknown, passwordless, and inactive accounts
+    // to reduce username/account-state timing differences.
+    const candidateHash=await passwordHash(password,user?.password_salt||"FED-MINAL-invalid-account-dummy-salt");
+    if(!user||!user.password_hash||user.status!=="active"||candidateHash!==user.password_hash) return json({error:"Invalid credentials or account unavailable."},401);
     await recordUserNetwork(req,env,user.id);
     return createSession(env,user.id);
   }
