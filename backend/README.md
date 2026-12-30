@@ -18,7 +18,7 @@ This is the Cloudflare Workers + D1 backend foundation. It is not deployed yet.
 
 ## Required Cloudflare setup
 1. Create a Cloudflare D1 database named `fed-minal`.
-2. For a new database, apply `schema.sql` using `wrangler d1 execute fed-minal --remote --file=backend/schema.sql`. For an existing database, apply pending migrations in order, including `migrations/0002_github_oauth_handoff.sql` and `migrations/0003_network_restrictions.sql`, before deploying the updated Worker.
+2. For a new database, apply `schema.sql` using `wrangler d1 execute fed-minal --remote --file=backend/schema.sql`. For an existing database, apply pending migrations in order, including `migrations/0002_github_oauth_handoff.sql`, `migrations/0003_network_restrictions.sql`, and `migrations/0004_retention_cleanup_indexes.sql`, before deploying the updated Worker.
 3. Replace the placeholder database ID in `wrangler.toml`.
 4. Configure secrets with Wrangler: `SESSION_SECRET`, `IP_HASH_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, and `CREATOR_GITHUB_ID` (the numeric GitHub account ID for `FEDIBETI`, verified independently from GitHub).
 5. Deploy from this directory with Wrangler.
