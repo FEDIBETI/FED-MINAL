@@ -225,3 +225,48 @@ test("Login rate limit blocks excess attempts before credential lookup", async (
   assert.equal(statements.some(sql => sql.includes("FROM users")), false);
 });
 
+test("Login rate limit allows the final permitted attempt to reach credential validation", async () => {
+  const statements = [];
+  const limitedEnv = {
+    ...env,
+    IP_HASH_SECRET: "test-rate-limit-secret",
+    DB: {
+      prepare(sql) {
+        statements.push(sql);
+        return {
+          bind() {
+            return {
+              async first() {
+                if (sql.includes("FROM ip_restrictions")) return null;
+                if (sql.includes("INSERT INTO rate_limits")) return { request_count: 10 };
+                if (sql.includes("FROM users WHERE username_key=?")) return null;
+                return null;
+              },
+              async run() { return { success: true }; }
+            };
+          }
+        };
+      }
+    }
+  };
+
+  const response = await worker.fetch(new Request("https://api.example.test/auth/login", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "CF-Connecting-IP": "203.0.113.27"
+    },
+    body: JSON.stringify({
+      username: "valid_user",
+      password: "long-enough-password"
+    })
+  }), limitedEnv);
+
+  assert.equal(response.status, 401);
+  assert.deepEqual(await response.json(), {
+    error: "Invalid credentials or account unavailable."
+  });
+  assert.ok(statements.some(sql => sql.includes("INSERT INTO rate_limits")));
+  assert.ok(statements.some(sql => sql.includes("FROM users WHERE username_key=?")));
+});
+
