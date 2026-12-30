@@ -92,3 +92,13 @@ test("Healthy database returns a minimal health response with security headers",
   assert.equal(response.headers.get("x-content-type-options"), "nosniff");
   assert.equal(response.headers.get("access-control-allow-origin"), "https://app.example.test");
 });
+
+test("GitHub OAuth callback rejects missing code or state before database access", async () => {
+  for (const query of ["", "?code=test-code", "?state=test-state"]) {
+    const response = await worker.fetch(new Request("https://api.example.test/auth/github/callback"+query), env);
+    assert.equal(response.status, 400, query);
+    assert.deepEqual(await response.json(), {
+      error: "GitHub authorization was not completed."
+    });
+  }
+});
