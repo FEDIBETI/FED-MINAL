@@ -32,7 +32,7 @@ function makeEnv(role, actorId = "actor-1", appealStatus = "open") {
           return null;
         },
         async all() { return { results: [] }; },
-        async run() { return { meta: { changes: 0 } }; }
+        async run() { return { meta: { changes: sql.includes("UPDATE account_appeals") ? 1 : 0 } }; }
       };
     }
   };
