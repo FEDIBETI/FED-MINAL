@@ -66,7 +66,7 @@ async function readJson(req:Request):Promise<any|null> {
   } catch { return null; }
   const bytes=new Uint8Array(total); let offset=0;
   for(const chunk of chunks) { bytes.set(chunk,offset); offset+=chunk.byteLength; }
-  try { const parsed=JSON.parse(new TextDecoder().decode(bytes)); return parsed&&typeof parsed==="object"&&!Array.isArray(parsed)?parsed:null; }
+  try { const parsed=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes)); return parsed&&typeof parsed==="object"&&!Array.isArray(parsed)?parsed:null; }
   catch { return null; }
 }
 function cors(req:Request,env:Env) {
