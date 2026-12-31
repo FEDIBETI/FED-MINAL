@@ -1,4 +1,4 @@
-# FED-MINAL online backend (v0.3.0 development)
+# FED-MINAL online backend (v0.2.0 development)
 
 This is the Cloudflare Workers + D1 backend foundation. It is not deployed yet.
 
