@@ -54,8 +54,8 @@ test("Creator user search matches usernames and account IDs", async () => {
   assert.equal(response.status, 200);
   const query = calls.find((entry) => entry.sql.includes("FROM users WHERE username LIKE"));
   assert.ok(query);
-  assert.match(query.sql, /username LIKE \? OR id LIKE \?/);
-  assert.deepEqual(query.values, ["%account-123%", "%account-123%"]);
+  assert.match(query.sql, /username LIKE \? OR id LIKE \? OR github_login LIKE \?/);
+  assert.deepEqual(query.values, ["%account-123%", "%account-123%", "%account-123%"]);
 });
 
 test("Creator-only GET endpoints reject unauthenticated requests", async () => {
