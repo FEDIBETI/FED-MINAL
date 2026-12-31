@@ -464,3 +464,24 @@ test("JSON content type matching is case-insensitive and permits parameters", as
     });
   }
 });
+
+
+test("Unexpected backend failures return a generic 500 with security headers", async () => {
+  const failingEnv = {
+    ...env,
+    IP_HASH_SECRET: "test-internal-error-secret"
+  };
+  const response = await worker.fetch(new Request("https://api.example.test/account", {
+    headers: { "CF-Connecting-IP": "203.0.113.40" }
+  }), failingEnv);
+
+  assert.equal(response.status, 500);
+  assert.deepEqual(await response.json(), { error: "Internal server error" });
+  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(response.headers.get("x-frame-options"), "DENY");
+  assert.equal(response.headers.get("referrer-policy"), "no-referrer");
+  assert.equal(response.headers.get("permissions-policy"), "camera=(), microphone=(), geolocation=()");
+  assert.equal(response.headers.get("content-security-policy"),
+    "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; style-src 'unsafe-inline'");
+  assert.equal(response.headers.get("x-permitted-cross-domain-policies"), "none");
+});
