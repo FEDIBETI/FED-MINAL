@@ -301,7 +301,7 @@ mod tests {
 
     #[test]
     fn treats_tabs_and_newlines_as_argument_separators() {
-        let parsed = parse_command("/search\\trepo\\nExampleRepo");
+        let parsed = parse_command("/search\trepo\nExampleRepo");
         assert!(parsed.valid);
         assert_eq!(parsed.tokens, vec!["/search", "repo", "ExampleRepo"]);
     }
