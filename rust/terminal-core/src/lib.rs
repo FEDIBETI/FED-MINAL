@@ -298,4 +298,33 @@ mod tests {
         }
     }
 
+
+    #[test]
+    fn treats_tabs_and_newlines_as_argument_separators() {
+        let parsed = parse_command("/search\\trepo\\nExampleRepo");
+        assert!(parsed.valid);
+        assert_eq!(parsed.tokens, vec!["/search", "repo", "ExampleRepo"]);
+    }
+
+    #[test]
+    fn preserves_unicode_and_punctuation_in_quoted_arguments() {
+        let parsed = parse_command("/add repo \"作者/世界✨\"");
+        assert!(parsed.valid);
+        assert_eq!(parsed.tokens, vec!["/add", "repo", "作者/世界✨"]);
+    }
+
+    #[test]
+    fn preserves_backslashes_inside_quoted_arguments() {
+        let parsed = parse_command(r#"/copy project "folder\\name""#);
+        assert!(parsed.valid);
+        assert_eq!(parsed.tokens, vec!["/copy", "project", "folder\\name"]);
+    }
+
+    #[test]
+    fn ignores_repeated_whitespace_between_arguments() {
+        let parsed = parse_command("  /repo   info    ExampleRepo  ");
+        assert!(parsed.valid);
+        assert_eq!(parsed.tokens, vec!["/repo", "info", "ExampleRepo"]);
+    }
+
 }
