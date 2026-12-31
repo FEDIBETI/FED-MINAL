@@ -70,6 +70,32 @@ test("Health endpoint reports database unavailability without leaking details", 
   });
 });
 
+test("Browser security headers are present on success, client error, and preflight responses", async () => {
+  const healthyEnv = {
+    ...env,
+    DB: {
+      prepare() {
+        return { async first() { return { ok: 1 }; } };
+      }
+    }
+  };
+  const responses = [
+    await worker.fetch(new Request("https://api.example.test/health"), healthyEnv),
+    await worker.fetch(new Request("https://api.example.test/not-a-route"), env),
+    await worker.fetch(new Request("https://api.example.test/account", { method: "OPTIONS" }), env)
+  ];
+
+  for (const response of responses) {
+    assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(response.headers.get("x-frame-options"), "DENY");
+    assert.equal(response.headers.get("referrer-policy"), "no-referrer");
+    assert.equal(response.headers.get("permissions-policy"), "camera=(), microphone=(), geolocation=()");
+    assert.equal(response.headers.get("content-security-policy"),
+      "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; style-src 'unsafe-inline'");
+    assert.equal(response.headers.get("x-permitted-cross-domain-policies"), "none");
+  }
+});
+
 test("Healthy database returns a minimal health response with security headers", async () => {
   const healthyEnv = {
     ...env,
@@ -90,6 +116,9 @@ test("Healthy database returns a minimal health response with security headers",
   });
   assert.equal(response.headers.get("cache-control"), "no-store");
   assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(response.headers.get("x-frame-options"), "DENY");
+  assert.equal(response.headers.get("referrer-policy"), "no-referrer");
+  assert.equal(response.headers.get("content-security-policy")?.includes("frame-ancestors 'none'"), true);
   assert.equal(response.headers.get("access-control-allow-origin"), "https://app.example.test");
 });
 
