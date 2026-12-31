@@ -75,6 +75,7 @@ The v0.2.0 development branch also contains an early online-account foundation:
 - GitHub sign-in and linking to an existing FED-MINAL account.
 - Encrypted local storage for the app's account session.
 - A Creator dashboard foundation for account overview, user moderation, reports, appeals, analytics, and audit history.
+- A Settings shortcut to the Creator dashboard, shown only when the signed-in account has the backend-verified `creator` role.
 
 **Important:** These online-account features are not available to the public yet. The Cloudflare Worker and D1 database have not been deployed or configured, and the GitHub OAuth application credentials and production callback URL still need to be configured. The Creator dashboard and moderation tools are incomplete. Do not treat the current development build as a live account service.
 
