@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.ts";
 
-function makeEnv(role, actorId = "actor-1", appealStatus = "open") {
+function makeEnv(role, actorId = "actor-1", appealStatus = "open", appealUpdateChanges = 1) {
   const calls = [];
   const DB = {
     prepare(sql) {
@@ -32,7 +32,7 @@ function makeEnv(role, actorId = "actor-1", appealStatus = "open") {
           return null;
         },
         async all() { return { results: [] }; },
-        async run() { return { meta: { changes: sql.includes("UPDATE account_appeals") ? 1 : 0 } }; }
+        async run() { return { meta: { changes: sql.includes("UPDATE account_appeals") ? appealUpdateChanges : 0 } }; }
       };
     }
   };
@@ -226,6 +226,25 @@ test("Appeals with a final decision cannot be reviewed again", async () => {
     error: "This appeal has already received a final decision."
   });
   assert.equal(calls.some(entry => entry.sql.includes("UPDATE account_appeals")), false);
+});
+
+
+test("Concurrent appeal finalization is rejected when the conditional update changes no rows", async () => {
+  const { env, calls } = makeEnv("creator", "actor-1", "open", 0);
+  const response = await call(env, "/creator/appeal/review", {
+    method: "POST", body: { appealId: "appeal-1", status: "approved", note: "Reviewed and approved" }
+  });
+
+  assert.equal(response.status, 409);
+  assert.deepEqual(await response.json(), {
+    error: "This appeal has already received a final decision."
+  });
+  const update = calls.find(entry => entry.sql.includes("UPDATE account_appeals"));
+  assert.ok(update);
+  assert.match(update.sql, /WHERE id=\? AND status IN \('open','reviewing'\)/);
+  assert.equal(calls.some(entry => entry.sql.includes("UPDATE users SET status='active'")), false);
+  assert.equal(calls.some(entry => entry.sql.includes("INSERT INTO moderation_actions")), false);
+  assert.equal(calls.some(entry => entry.sql.includes("INSERT INTO audit_logs")), false);
 });
 
 test("Account endpoint requires a valid session and returns the signed-in profile", async () => {
