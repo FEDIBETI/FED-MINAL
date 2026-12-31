@@ -1340,6 +1340,10 @@ class MainActivity:ComponentActivity() {
                                 }
                             },enabled=!accountBusy,modifier=Modifier.fillMaxWidth()) { Text("SEARCH USERS") }
                             OutlinedTextField(value=creatorReason,onValueChange={creatorReason=it},modifier=Modifier.fillMaxWidth(),label={Text("Moderation reason")},placeholder={Text("Required for status changes")})
+                            Text(creatorUsers.size.toString()+" user result(s)",color=muted,fontSize=11.sp)
+                            if(creatorUsers.isEmpty()) {
+                                Text(if(creatorSearch.isBlank()) "No users loaded yet. Search to load accounts." else "No users matched that search.",color=muted,fontSize=12.sp)
+                            }
                             creatorUsers.forEach { user ->
                                 Column(Modifier.fillMaxWidth().background(panel,RoundedCornerShape(10.dp)).padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
                                     Text(user.optString("username"),color=Color.White,fontSize=14.sp)
