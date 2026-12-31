@@ -48,6 +48,8 @@ async function passwordHash(password:string,salt:string) {
 }
 function validUsername(v:string) { return /^[A-Za-z0-9_]{3,24}$/.test(v); }
 async function readJson(req:Request):Promise<any|null> {
+  const contentType=(req.headers.get("content-type")||"").split(";",1)[0].trim().toLowerCase();
+  if(contentType!=="application/json") return null;
   const declared=Number(req.headers.get("content-length")||0);
   if(declared>16*1024) return null;
   if(!req.body) return null;
