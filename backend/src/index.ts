@@ -378,9 +378,11 @@ async function handler(req:Request,env:Env):Promise<Response> {
     if(path==="/creator/appeal/review") {
       const appealId=String(body.appealId||"").trim(), status=String(body.status||"").trim(), note=String(body.note||"").trim().slice(0,1000);
       if(!appealId || !["reviewing","approved","denied"].includes(status)) return json({error:"An appeal ID and valid review status are required."},400);
-      const appeal=await env.DB.prepare("SELECT id,user_id FROM account_appeals WHERE id=?").bind(appealId).first<any>();
+      const appeal=await env.DB.prepare("SELECT id,user_id,status FROM account_appeals WHERE id=?").bind(appealId).first<any>();
       if(!appeal) return json({error:"Appeal not found."},404);
-      await env.DB.prepare("UPDATE account_appeals SET status=?,reviewer_user_id=?,review_note=?,updated_at=? WHERE id=?").bind(status,actor.id,note,now(),appealId).run();
+      if(!["open","reviewing"].includes(appeal.status)) return json({error:"This appeal has already received a final decision."},409);
+      const reviewUpdate=await env.DB.prepare("UPDATE account_appeals SET status=?,reviewer_user_id=?,review_note=?,updated_at=? WHERE id=? AND status IN ('open','reviewing')").bind(status,actor.id,note,now(),appealId).run();
+      if(!(reviewUpdate.meta?.changes>0)) return json({error:"This appeal has already received a final decision."},409);
       if(status==="approved") {
         await env.DB.prepare("UPDATE users SET status='active',updated_at=? WHERE id=?").bind(now(),appeal.user_id).run();
         await env.DB.prepare("INSERT INTO moderation_actions(id,target_user_id,actor_user_id,action,reason,created_at) VALUES(?,?,?,?,?,?)").bind(id(),appeal.user_id,actor.id,"appeal_approved",note||"Account restored after appeal review.",now()).run();
