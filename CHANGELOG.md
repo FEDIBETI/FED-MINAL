@@ -22,6 +22,9 @@ All notable FED-MINAL changes are documented here.
 - Cloudflare Workers + D1 backend foundation, including schema and incremental GitHub OAuth handoff migration.
 
 ### Improved
+- Android, Rust, and backend workflows cancel superseded runs on the same branch.
+- Android debug build artifacts are retained for 14 days.
+- Backend type-checking and security tests can be run together with `npm test`.
 - Repository references now resolve using owner/repository identity rather than assuming every repository belongs to FEDIBETI.
 - Quoted owner and repository arguments are parsed more consistently.
 - Public repository search results remain separate from the local catalogue until the user explicitly adds a repository.
