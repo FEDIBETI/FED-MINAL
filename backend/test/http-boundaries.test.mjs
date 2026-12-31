@@ -411,3 +411,27 @@ test("Malformed UTF-8 JSON bodies are rejected before database access", async ()
   assert.equal(response.status, 400);
   assert.deepEqual(await response.json(), { error: "Invalid JSON" });
 });
+
+
+test("JSON content type matching is case-insensitive and permits parameters", async () => {
+  for (const contentType of [
+    "Application/JSON",
+    "APPLICATION/JSON; Charset=UTF-8",
+    "application/json ; charset=utf-8"
+  ]) {
+    const response = await worker.fetch(new Request("https://api.example.test/auth/register", {
+      method: "POST",
+      headers: { "content-type": contentType },
+      body: JSON.stringify({
+        username: "x",
+        password: "long-enough-password",
+        confirmPassword: "long-enough-password"
+      })
+    }), env);
+
+    assert.equal(response.status, 400, contentType);
+    assert.deepEqual(await response.json(), {
+      error: "Use a 3–24 character username (letters, numbers, underscore) and a password of 12–128 characters."
+    });
+  }
+});
