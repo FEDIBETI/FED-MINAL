@@ -924,6 +924,11 @@ class MainActivity:ComponentActivity() {
                             Text("ACCOUNT",color=blue,fontSize=11.sp)
                             Text("FED-MINAL online account. Registration uses a username and password; no email is collected.",color=muted,fontSize=13.sp)
                             Button(onClick={showAccount=true},modifier=Modifier.fillMaxWidth()) { Text("OPEN ACCOUNT PANEL") }
+                            if(accountInfo?.optString("role")=="creator") {
+                                Button(onClick={showSettings=false;runCommand("/creator")},modifier=Modifier.fillMaxWidth()) {
+                                    Text("CREATOR PANEL")
+                                }
+                            }
                             HorizontalDivider(color=Color(0xFF23344A))
                             Text("DOWNLOADS",color=blue,fontSize=11.sp)
                             Text("Choose where downloaded APK files are saved.",color=muted,fontSize=13.sp)
