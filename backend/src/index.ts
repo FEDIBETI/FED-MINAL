@@ -304,8 +304,7 @@ async function handler(req:Request,env:Env):Promise<Response> {
     }
     if(path==="/creator/users") {
       const q=(url.searchParams.get("q")||"").slice(0,40);
-      const pattern="%"+q.replace(/[!%_]/g,"!      const q=(url.searchParams.get("q")||"").slice(0,40);
-      const rows=await env.DB.prepare("SELECT id,username,role,status,created_at,github_login FROM users WHERE username LIKE ? OR id LIKE ? OR github_login LIKE ? ORDER BY created_at DESC LIMIT 100").bind("%"+q+"%","%"+q+"%","%"+q+"%").all();")+"%";
+      const pattern="%"+q.replace(/[!%_]/g,"!$&")+"%";
       const rows=await env.DB.prepare("SELECT id,username,role,status,created_at,github_login FROM users WHERE username LIKE ? ESCAPE '!' OR id LIKE ? ESCAPE '!' OR github_login LIKE ? ESCAPE '!' ORDER BY created_at DESC LIMIT 100").bind(pattern,pattern,pattern).all();
       return json({users:rows.results});
     }
