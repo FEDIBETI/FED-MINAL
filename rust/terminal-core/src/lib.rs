@@ -307,6 +307,20 @@ mod tests {
     }
 
     #[test]
+    fn treats_unicode_whitespace_as_argument_separators() {
+        let parsed = parse_command("/repo\u{2003}info\u{00A0}ExampleRepo");
+        assert!(parsed.valid);
+        assert_eq!(parsed.tokens, vec!["/repo", "info", "ExampleRepo"]);
+    }
+
+    #[test]
+    fn preserves_whitespace_inside_quoted_arguments() {
+        let parsed = parse_command("/add repo \"Example Repo\\nSecond Line\"");
+        assert!(parsed.valid);
+        assert_eq!(parsed.tokens, vec!["/add", "repo", "Example Repo\nSecond Line"]);
+    }
+
+    #[test]
     fn preserves_unicode_and_punctuation_in_quoted_arguments() {
         let parsed = parse_command("/add repo \"作者/世界✨\"");
         assert!(parsed.valid);
