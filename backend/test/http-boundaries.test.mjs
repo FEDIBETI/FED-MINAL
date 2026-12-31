@@ -320,3 +320,30 @@ test("A JSON body exactly at the 16 KB limit is parsed normally", async () => {
     error: "Use a 3–24 character username (letters, numbers, underscore) and a password of 12–128 characters."
   });
 });
+
+
+test("The 16 KB request limit counts UTF-8 bytes rather than characters", async () => {
+  const payload = {
+    username: "x",
+    password: "long-enough-password",
+    confirmPassword: "long-enough-password",
+    padding: ""
+  };
+  const base = JSON.stringify(payload);
+  const remaining = 16 * 1024 - new TextEncoder().encode(base).byteLength;
+  payload.padding = (remaining % 2 === 1 ? "a" : "") + "é".repeat(Math.floor(remaining / 2));
+  const body = JSON.stringify(payload);
+  assert.equal(new TextEncoder().encode(body).byteLength, 16 * 1024);
+  assert.equal(body.length < 16 * 1024, true);
+
+  const response = await worker.fetch(new Request("https://api.example.test/auth/register", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body
+  }), env);
+
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), {
+    error: "Use a 3–24 character username (letters, numbers, underscore) and a password of 12–128 characters."
+  });
+});
