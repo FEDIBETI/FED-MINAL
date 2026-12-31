@@ -27,6 +27,8 @@ All notable FED-MINAL changes are documented here.
 - Backend type-checking and security tests can be run together with `npm test`.
 - Repository references now resolve using owner/repository identity rather than assuming every repository belongs to FEDIBETI.
 - Quoted owner and repository arguments are parsed more consistently.
+- Rust parser coverage now includes Unicode whitespace, multiline quoted values, escaped backslashes, and mixed whitespace separators.
+- Restored terminal history is capped at the app's 50-entry limit.
 - Public repository search results remain separate from the local catalogue until the user explicitly adds a repository.
 
 ### Scope
