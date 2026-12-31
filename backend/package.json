@@ -1,7 +1,7 @@
 {
   "name": "fed-minal-api",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test:security": "node --experimental-strip-types --test test/*.test.mjs"
