@@ -1324,7 +1324,7 @@ class MainActivity:ComponentActivity() {
                             }
                             if(staffCanManageUsers && staffDashboardTab=="USERS") {
                             Text("USER MANAGEMENT",color=blue,fontSize=11.sp)
-                            OutlinedTextField(value=creatorSearch,onValueChange={creatorSearch=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Search username or account ID")})
+                            OutlinedTextField(value=creatorSearch,onValueChange={creatorSearch=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Search username, account ID, or GitHub login")})
                             Button(onClick={
                                 if(accountBusy) return@Button
                                 accountBusy=true
