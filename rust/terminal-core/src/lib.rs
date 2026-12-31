@@ -224,6 +224,37 @@ mod tests {
     }
 
     #[test]
+    fn json_result_round_trips_multiline_quoted_arguments() {
+        let value: serde_json::Value = serde_json::from_str(
+            &parse_command_json(r#"/add repo "Example Repo
+Second Line""#),
+        )
+        .expect("valid JSON");
+        assert_eq!(value["valid"], true);
+        assert_eq!(value["tokens"][2], "Example Repo\nSecond Line");
+    }
+
+    #[test]
+    fn json_result_preserves_unicode_and_escaped_quotes() {
+        let value: serde_json::Value = serde_json::from_str(
+            &parse_command_json(r#"/add repo "作者 \"世界\" ✨""#),
+        )
+        .expect("valid JSON");
+        assert_eq!(value["valid"], true);
+        assert_eq!(value["tokens"][2], "作者 \"世界\" ✨");
+    }
+
+    #[test]
+    fn json_result_reports_unclosed_quotes() {
+        let value: serde_json::Value = serde_json::from_str(
+            &parse_command_json(r#"/add repo "unfinished"#),
+        )
+        .expect("valid JSON");
+        assert_eq!(value["valid"], false);
+        assert_eq!(value["error"], "Unclosed quote in command.");
+    }
+
+    #[test]
     fn accepts_remaining_documented_command_shapes() {
         let cases: Vec<(&str, Vec<&str>)> = vec![
             ("/open releases \"Draxzix-Player\"", vec!["/open", "releases", "Draxzix-Player"]),
