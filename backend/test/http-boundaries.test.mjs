@@ -384,3 +384,14 @@ test("JSON endpoints accept the standard UTF-8 JSON content type", async () => {
     error: "Use a 3–24 character username (letters, numbers, underscore) and a password of 12–128 characters."
   });
 });
+
+
+test("JSON endpoints reject an empty request body without database access", async () => {
+  const response = await worker.fetch(new Request("https://api.example.test/auth/register", {
+    method: "POST",
+    headers: { "content-type": "application/json" }
+  }), env);
+
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), { error: "Invalid JSON" });
+});
