@@ -395,3 +395,19 @@ test("JSON endpoints reject an empty request body without database access", asyn
   assert.equal(response.status, 400);
   assert.deepEqual(await response.json(), { error: "Invalid JSON" });
 });
+
+
+test("Malformed UTF-8 JSON bodies are rejected before database access", async () => {
+  const body = new Uint8Array([
+    0x7b, 0x22, 0x75, 0x73, 0x65, 0x72, 0x6e, 0x61, 0x6d, 0x65,
+    0x22, 0x3a, 0x22, 0xc3, 0x28, 0x22, 0x7d
+  ]);
+  const response = await worker.fetch(new Request("https://api.example.test/auth/register", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body
+  }), env);
+
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), { error: "Invalid JSON" });
+});
