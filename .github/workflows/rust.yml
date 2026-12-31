@@ -19,10 +19,15 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Check out source
         uses: actions/checkout@v4
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
+      - name: Cache Rust dependencies and build outputs
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust/terminal-core -> target
       - name: Run terminal-core tests
         run: cargo test --manifest-path rust/terminal-core/Cargo.toml --all-targets
