@@ -48,14 +48,14 @@ async function call(env, path, { method = "GET", token = "test-session", body } 
   }), env);
 }
 
-test("Creator user search matches usernames and account IDs", async () => {
+test("Creator user search matches usernames, account IDs, and GitHub logins with literal LIKE characters", async () => {
   const { env, calls } = makeEnv("creator");
-  const response = await call(env, "/creator/users?q=account-123");
+  const response = await call(env, "/creator/users?q=acct_50%25");
   assert.equal(response.status, 200);
   const query = calls.find((entry) => entry.sql.includes("FROM users WHERE username LIKE"));
   assert.ok(query);
-  assert.match(query.sql, /username LIKE \? OR id LIKE \? OR github_login LIKE \?/);
-  assert.deepEqual(query.values, ["%account-123%", "%account-123%", "%account-123%"]);
+  assert.match(query.sql, /username LIKE \? ESCAPE '!' OR id LIKE \? ESCAPE '!' OR github_login LIKE \? ESCAPE '!'/);
+  assert.deepEqual(query.values, ["%acct!_50!%%", "%acct!_50!%%", "%acct!_50!%%"]);
 });
 
 test("Creator-only GET endpoints reject unauthenticated requests", async () => {
