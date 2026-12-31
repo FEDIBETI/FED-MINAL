@@ -69,6 +69,18 @@ async function readJson(req:Request):Promise<any|null> {
   try { const parsed=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes)); return parsed&&typeof parsed==="object"&&!Array.isArray(parsed)?parsed:null; }
   catch { return null; }
 }
+const SECURITY_HEADERS:Record<string,string> = {
+  "x-content-type-options":"nosniff",
+  "x-frame-options":"DENY",
+  "referrer-policy":"no-referrer",
+  "permissions-policy":"camera=(), microphone=(), geolocation=()",
+  "content-security-policy":"default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; style-src 'unsafe-inline'",
+  "x-permitted-cross-domain-policies":"none"
+};
+function applySecurityHeaders(headers:Headers) {
+  for(const [name,value] of Object.entries(SECURITY_HEADERS)) headers.set(name,value);
+  return headers;
+}
 function cors(req:Request,env:Env) {
   const origin=req.headers.get("Origin")||"";
   const allowed=env.APP_ORIGIN||"";
@@ -445,12 +457,17 @@ async function scheduledCleanup(env:Env) {
 }
 export default {
   async fetch(req:Request,env:Env) {
-    try { const response=await handler(req,env); const headers=new Headers(response.headers); for(const [k,v] of Object.entries(cors(req,env))) headers.set(k,v); return new Response(response.body,{status:response.status,headers}); }
-    catch {
+    try {
+      const response=await handler(req,env);
+      const headers=new Headers(response.headers);
+      for(const [k,v] of Object.entries(cors(req,env))) headers.set(k,v);
+      applySecurityHeaders(headers);
+      return new Response(response.body,{status:response.status,headers});
+    } catch {
       const headers=new Headers(cors(req,env));
       headers.set("content-type","application/json; charset=utf-8");
       headers.set("cache-control","no-store");
-      headers.set("x-content-type-options","nosniff");
+      applySecurityHeaders(headers);
       return new Response(JSON.stringify({error:"Internal server error"}),{status:500,headers});
     }
   },
