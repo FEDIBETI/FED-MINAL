@@ -347,3 +347,40 @@ test("The 16 KB request limit counts UTF-8 bytes rather than characters", async 
     error: "Use a 3–24 character username (letters, numbers, underscore) and a password of 12–128 characters."
   });
 });
+
+
+test("JSON endpoints reject bodies sent with a non-JSON content type", async () => {
+  for (const contentType of ["text/plain", "application/x-www-form-urlencoded", ""]) {
+    const headers = new Headers();
+    if (contentType) headers.set("content-type", contentType);
+    const response = await worker.fetch(new Request("https://api.example.test/auth/register", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        username: "valid_user",
+        password: "long-enough-password",
+        confirmPassword: "long-enough-password"
+      })
+    }), env);
+
+    assert.equal(response.status, 400, contentType || "missing content type");
+    assert.deepEqual(await response.json(), { error: "Invalid JSON" });
+  }
+});
+
+test("JSON endpoints accept the standard UTF-8 JSON content type", async () => {
+  const response = await worker.fetch(new Request("https://api.example.test/auth/register", {
+    method: "POST",
+    headers: { "content-type": "application/json; charset=utf-8" },
+    body: JSON.stringify({
+      username: "x",
+      password: "long-enough-password",
+      confirmPassword: "long-enough-password"
+    })
+  }), env);
+
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), {
+    error: "Use a 3–24 character username (letters, numbers, underscore) and a password of 12–128 characters."
+  });
+});
