@@ -1962,7 +1962,7 @@ private fun writeProjects(list:List<Project>):String {
 }
 private fun readHistory(raw:String):List<String> = try {
     val a=JSONArray(raw)
-    (0 until a.length()).mapNotNull{a.optString(it).takeIf{v->v.isNotBlank()}}
+    (0 until a.length()).mapNotNull{a.optString(it).takeIf{v->v.isNotBlank()}}.takeLast(50)
 } catch(_:Exception){emptyList()}
 private fun writeHistory(items:List<String>):String {
     val a=JSONArray()
