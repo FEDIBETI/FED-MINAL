@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.ts";
 
-function makeEnv(role, actorId = "actor-1") {
+function makeEnv(role, actorId = "actor-1", appealStatus = "open") {
   const calls = [];
   const DB = {
     prepare(sql) {
@@ -28,7 +28,7 @@ function makeEnv(role, actorId = "actor-1") {
             return call.values[0] === "ordinary_user" ? { id: "ordinary-target" } : null;
           }
           if (sql.includes("FROM user_reports WHERE id=?")) return call.values[0] === "missing-report" ? null : { id: call.values[0] };
-          if (sql.includes("FROM account_appeals WHERE id=?")) return call.values[0] === "missing-appeal" ? null : { id: call.values[0], user_id: "ordinary-target" };
+          if (sql.includes("FROM account_appeals WHERE id=?")) return call.values[0] === "missing-appeal" ? null : { id: call.values[0], user_id: "ordinary-target", status: appealStatus };
           return null;
         },
         async all() { return { results: [] }; },
@@ -214,6 +214,18 @@ test("Appeal decisions are Creator-only and validate appeal IDs", async () => {
     method: "POST", body: { appealId: "missing-appeal", status: "approved" }
   });
   assert.equal(missing.status, 404);
+});
+
+test("Appeals with a final decision cannot be reviewed again", async () => {
+  const { env, calls } = makeEnv("creator", "actor-1", "approved");
+  const response = await call(env, "/creator/appeal/review", {
+    method: "POST", body: { appealId: "appeal-1", status: "denied", note: "Second decision attempt" }
+  });
+  assert.equal(response.status, 409);
+  assert.deepEqual(await response.json(), {
+    error: "This appeal has already received a final decision."
+  });
+  assert.equal(calls.some(entry => entry.sql.includes("UPDATE account_appeals")), false);
 });
 
 test("Account endpoint requires a valid session and returns the signed-in profile", async () => {
