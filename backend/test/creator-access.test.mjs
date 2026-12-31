@@ -48,6 +48,16 @@ async function call(env, path, { method = "GET", token = "test-session", body } 
   }), env);
 }
 
+test("Creator user search matches usernames and account IDs", async () => {
+  const { env, calls } = makeEnv("creator");
+  const response = await call(env, "/creator/users?q=account-123");
+  assert.equal(response.status, 200);
+  const query = calls.find((entry) => entry.sql.includes("FROM users WHERE username LIKE"));
+  assert.ok(query);
+  assert.match(query.sql, /username LIKE \? OR id LIKE \?/);
+  assert.deepEqual(query.values, ["%account-123%", "%account-123%"]);
+});
+
 test("Creator-only GET endpoints reject unauthenticated requests", async () => {
   const { env } = makeEnv("creator");
   for (const path of ["/creator/sessions", "/creator/networks", "/creator/staff"]) {
