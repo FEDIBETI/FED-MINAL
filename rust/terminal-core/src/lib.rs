@@ -315,7 +315,8 @@ mod tests {
 
     #[test]
     fn preserves_whitespace_inside_quoted_arguments() {
-        let parsed = parse_command("/add repo \"Example Repo\\nSecond Line\"");
+        let parsed = parse_command(r#"/add repo "Example Repo
+Second Line""#);
         assert!(parsed.valid);
         assert_eq!(parsed.tokens, vec!["/add", "repo", "Example Repo\nSecond Line"]);
     }
