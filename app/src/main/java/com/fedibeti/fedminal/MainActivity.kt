@@ -192,7 +192,7 @@ class MainActivity:ComponentActivity() {
                     if(permissionSaved) {
                         downloadFolderUri=uri.toString()
                         prefs.edit().putString("download_folder_uri",uri.toString()).apply()
-                        append("Download folder saved. FED-MINAL can keep access after the app closes.")
+                        append("Download folder saved. FED-MINAL can keep access for release assets after the app closes.")
                     } else append("Could not retain access to that folder. Choose another folder and try again.")
                 } else append("Folder selection cancelled. Choose a folder before downloading.")
             }
@@ -823,7 +823,7 @@ class MainActivity:ComponentActivity() {
                             }
                         }
                     }
-                    cmd.equals("/download folder",true)->{ folderPicker.launch(downloadFolderUri?.let{Uri.parse(it)}); log(cmd,"Choose a folder for downloaded APK files.") }
+                    cmd.equals("/download folder",true)->{ folderPicker.launch(downloadFolderUri?.let{Uri.parse(it)}); log(cmd,"Choose a folder for downloaded release assets.") }
                     cmd.startsWith("/download asset ",true)->{
                         val rawTarget=cmd.substringAfter("/download asset ").trim()
                         val fromIndex=rawTarget.lastIndexOf(" from ")
