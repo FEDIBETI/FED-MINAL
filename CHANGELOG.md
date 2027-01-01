@@ -31,6 +31,7 @@ All notable FED-MINAL changes are documented here.
 - Cloudflare Workers + D1 backend foundation, including schema and incremental GitHub OAuth handoff migration.
 
 ### Improved
+- Resumed downloads now validate the complete HTTP `Content-Range` metadata, expected total size, and response length before appending bytes.
 - APK downloads no longer have a 1 GB hard cap; files declared over 1 GB require explicit confirmation before downloading. Invalid release asset filenames are sanitized.
 - Added Rust JSON-boundary tests covering multiline arguments, Unicode with escaped quotes, and structured invalid-quote responses.
 - Expanded Rust parser regression coverage for mixed quote styles and escaped whitespace.
