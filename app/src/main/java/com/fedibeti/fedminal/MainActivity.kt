@@ -827,10 +827,10 @@ class MainActivity:ComponentActivity() {
                     cmd.startsWith("/download asset ",true)->{
                         val rawTarget=cmd.substringAfter("/download asset ").trim()
                         val fromIndex=rawTarget.lastIndexOf(" from ")
-                        val assetName=(if(fromIndex>=0) rawTarget.substring(0,fromIndex) else rawTarget).trim().removeSurrounding("\\\"").removeSurrounding("'")
-                        val targetRepo=if(fromIndex>=0) rawTarget.substring(fromIndex+6).trim().removeSurrounding("\\\"").removeSurrounding("'") else ""
+                        val assetName=(if(fromIndex>=0) rawTarget.substring(0,fromIndex) else rawTarget).trim().removeSurrounding("\"").removeSurrounding("'")
+                        val targetRepo=if(fromIndex>=0) rawTarget.substring(fromIndex+6).trim().removeSurrounding("\"").removeSurrounding("'") else ""
                         val fullName=resolveRepositoryTarget(targetRepo,projects)
-                        if(fullName==null) log(cmd,"Usage: /download asset \\"filename.zip\\" from \\"Creator/Repository\\"")
+                        if(fullName==null) log(cmd,"Usage: /download asset \"filename.zip\" from \"Creator/Repository\"")
                         else if(assetName.isBlank()) log(cmd,"Specify the exact release asset filename.")
                         else if(downloadFolderUri.isNullOrBlank()) log(cmd,"No download folder selected. Use /download folder first.")
                         else launchLookup(cmd) {
@@ -885,8 +885,6 @@ class MainActivity:ComponentActivity() {
                                             val existing=records.firstOrNull{it.name.equals(apk.name,true)&&it.status in setOf("Queued","Downloading")}
                                             if(existing!=null) "A download for "+apk.name+" is already active. Check /downloads."
                                             else {
-                                                val id=System.currentTimeMillis()
-                                                prefs.edit().putString("downloads",writeDownloads((records+DownloadRecord(apk.name,id,"Queued")).takeLast(50))).apply()
                                                 withContext(Dispatchers.Main) { beginDownload(fullName,apk) }
                                                 "Download queued: "+apk.name+". Track it in the download panel."
                                             }
