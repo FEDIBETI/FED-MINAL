@@ -1848,6 +1848,93 @@ private fun isSafeGitHubAssetUrl(raw:String):Boolean = try {
     uri.scheme.equals("https",true) && uri.host.equals("github.com",true)
 } catch(_:Exception){false}
 
+private fun downloadAssetToPartial(asset:ReleaseAsset,partial:File,control:DownloadControl,onProgress:(Long,Long)->Unit) {
+    var downloaded=if(partial.exists()) partial.length() else 0L
+    var lastBytes=downloaded
+    var lastTime=System.currentTimeMillis()
+    while(true) {
+        control.awaitActive()
+        var current=URL(asset.url)
+        var redirects=0
+        var connection:HttpURLConnection?=null
+        try {
+            while(true) {
+                val host=current.host.lowercase()
+                val trusted=host=="github.com" || host=="githubusercontent.com" || host.endsWith(".githubusercontent.com")
+                if(!current.protocol.equals("https",true)||!trusted||(current.port!=-1&&current.port!=443)) throw IllegalStateException("Download redirected to an untrusted address.")
+                connection=(current.openConnection() as HttpURLConnection).apply {
+                    connectTimeout=20000;readTimeout=30000;instanceFollowRedirects=false
+                    setRequestProperty("User-Agent","FED-MINAL-Android")
+                    if(downloaded>0L) setRequestProperty("Range","bytes="+downloaded+"-")
+                }
+                val code=connection.responseCode
+                if(code in setOf(301,302,303,307,308)) {
+                    if(redirects++>=5) throw IllegalStateException("GitHub download exceeded the redirect limit.")
+                    val location=connection.getHeaderField("Location")?:throw IllegalStateException("Redirect destination missing.")
+                    val next=URL(current,location);connection.disconnect();connection=null;current=next;continue
+                }
+                if(downloaded>0L && code!=206) throw IllegalStateException("This server does not support safe resume (HTTP Range). Cancel and restart this download.")
+                if(downloaded==0L && code !in 200..299) throw IllegalStateException("GitHub download returned HTTP "+code+".")
+                if(downloaded>0L) {
+                    val range=connection.getHeaderField("Content-Range").orEmpty()
+                    if(!range.startsWith("bytes "+downloaded+"-")) throw IllegalStateException("Server returned an invalid resume range. The partial file was not added to the final APK.")
+                }
+                break
+            }
+            val active=connection?:throw IllegalStateException("Download connection unavailable.")
+            active.inputStream.use { input ->
+                FileOutputStream(partial,true).use { output ->
+                    val buffer=ByteArray(64*1024)
+                    while(true) {
+                        if(control.paused || control.cancelled) break
+                        val count=input.read(buffer)
+                        if(count<0) break
+                        output.write(buffer,0,count);downloaded+=count
+                        val now=System.currentTimeMillis()
+                        if(now-lastTime>=500L) {
+                            val speed=((downloaded-lastBytes)*1000L/(now-lastTime)).coerceAtLeast(0L)
+                            onProgress(downloaded,speed);lastBytes=downloaded;lastTime=now
+                        }
+                    }
+                    output.fd.sync()
+                }
+            }
+            onProgress(downloaded,0L)
+        } finally { connection?.disconnect() }
+        if(control.cancelled) throw CancellationException("Download cancelled.")
+        if(control.paused) continue
+        if(asset.size>0L && downloaded!=asset.size) throw IllegalStateException("Download ended early: expected "+formatBytes(asset.size)+", received "+formatBytes(downloaded)+".")
+        if(downloaded<=0L) throw IllegalStateException("The downloaded file was empty.")
+        return
+    }
+}
+
+private fun copyVerifiedApkToTree(context:Context,treeUri:Uri,asset:ReleaseAsset,partial:File):String {
+    val resolver=context.contentResolver
+    val treeId=DocumentsContract.getTreeDocumentId(treeUri)
+    val parent=DocumentsContract.buildDocumentUriUsingTree(treeUri,treeId)
+    val safeName=asset.name.trim().replace(Regex("[\\\\/:*?\"<>|]"),"_").ifBlank{"download.apk"}
+    val existing=mutableSetOf<String>()
+    resolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(treeUri,treeId),arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),null,null,null)?.use { c ->
+        val col=c.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME);if(col>=0) while(c.moveToNext()) existing.add(c.getString(col))
+    }
+    val dot=safeName.lastIndexOf(".");val base=if(dot>0)safeName.substring(0,dot) else safeName;val ext=if(dot>0)safeName.substring(dot) else ""
+    var name=safeName;var suffix=1
+    while(name in existing){name=base+" ("+suffix+")"+ext;suffix++}
+    val dest=DocumentsContract.createDocument(resolver,parent,"application/vnd.android.package-archive",name)?:throw IllegalStateException("Could not create the destination file.")
+    try {
+        resolver.openOutputStream(dest,"w")?.use { out->FileInputStream(partial).use { input->input.copyTo(out) } }?:throw IllegalStateException("Could not write to the selected folder.")
+        if(asset.digest.startsWith("sha256:",true)) {
+            val digest=MessageDigest.getInstance("SHA-256")
+            FileInputStream(partial).use { input->val buf=ByteArray(64*1024);while(true){val n=input.read(buf);if(n<0)break;digest.update(buf,0,n)} }
+            val actual=digest.digest().joinToString(""){"%02x".format(it.toInt() and 255)}
+            if(actual!=asset.digest.substringAfter(":").trim().lowercase()) throw IllegalStateException("SHA-256 verification failed; file removed.")
+        }
+        val valid=ZipInputStream(FileInputStream(partial)).use { zip->var found=false;val b=ByteArray(16*1024);while(true){val e=zip.nextEntry?:break;if(e.name=="AndroidManifest.xml")found=true;while(zip.read(b)!=-1){};zip.closeEntry()};found }
+        if(!valid) throw IllegalStateException("Downloaded file is not a valid APK archive.")
+        return name
+    } catch(e:Exception) { runCatching{DocumentsContract.deleteDocument(resolver,dest)};throw e }
+}
 private fun downloadApkToTree(context:Context,treeUri:Uri,asset:ReleaseAsset):String {
     val resolver=context.contentResolver
     val treeId=DocumentsContract.getTreeDocumentId(treeUri)
