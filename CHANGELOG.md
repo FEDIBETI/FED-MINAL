@@ -23,6 +23,7 @@ All notable FED-MINAL changes are documented here.
 
 ### Improved
 - Added Rust JSON-boundary tests covering multiline arguments, Unicode with escaped quotes, and structured invalid-quote responses.
+- Expanded Rust parser regression coverage for mixed quote styles and escaped whitespace.
 - Android, Rust, and backend workflows cancel superseded runs on the same branch.
 - Android debug build artifacts are retained for 14 days.
 - Backend type-checking and security tests can be run together with `npm test`.
