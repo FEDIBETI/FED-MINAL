@@ -851,18 +851,8 @@ class MainActivity:ComponentActivity() {
                                             else {
                                                 val id=System.currentTimeMillis()
                                                 prefs.edit().putString("downloads",writeDownloads((records+DownloadRecord(apk.name,id,"Queued")).takeLast(50))).apply()
-                                                try {
-                                                    updateDownloadRecord(prefs,id,"Downloading")
-                                                    val saved=downloadApkToTree(this@MainActivity,Uri.parse(downloadFolderUri!!),apk)
-                                                    updateDownloadRecord(prefs,id,"Completed")
-                                                    "Download completed: "+apk.name+"\nSaved to your selected folder: "+saved
-                                                } catch(e:kotlinx.coroutines.CancellationException) {
-                                                    updateDownloadRecord(prefs,id,"Failed")
-                                                    throw e
-                                                } catch(e:Exception) {
-                                                    updateDownloadRecord(prefs,id,"Failed")
-                                                    "Download failed: "+(e.message?: "Could not save the APK to the selected folder.")
-                                                }
+                                                withContext(Dispatchers.Main) { beginDownload(fullName,apk) }
+                                                "Download queued: "+apk.name+". Track it in the download panel."
                                             }
                                         }
                                     }
@@ -945,6 +935,29 @@ class MainActivity:ComponentActivity() {
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) { Text(p.name,color=Color.White,fontSize=14.sp); Text(p.description.ifBlank{p.fullName},color=muted,fontSize=11.sp,maxLines=2) }
                                 Text("★ "+p.stars,color=blue,fontSize=11.sp)
+                            }
+                        }
+                    }
+                    if(downloadUi!=null) {
+                        val d=downloadUi!!
+                        Column(Modifier.fillMaxWidth().background(panel,RoundedCornerShape(12.dp)).padding(12.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
+                            Row(verticalAlignment=Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(d.name,color=Color.White,fontSize=12.sp,maxLines=1)
+                                    Text(d.repository+" • "+d.name.substringAfterLast(".", "file").uppercase(),color=muted,fontSize=10.sp)
+                                }
+                                Text(d.status.uppercase(),color=if(d.status=="Failed"||d.status=="Cancelled") Color(0xFFFF8585) else blue,fontSize=10.sp)
+                            }
+                            val progress=if(d.total>0L) (d.downloaded.toFloat()/d.total.toFloat()).coerceIn(0f,1f) else 0f
+                            LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth(),color=blue)
+                            val pct=if(d.total>0L) String.format(java.util.Locale.US,"%.1f%%",progress*100f) else "Size unknown"
+                            val speedText=if(d.speed>0L) formatBytes(d.speed)+"/s" else "—"
+                            val etaText=if(d.etaSeconds>=0L && d.speed>0L) d.etaSeconds.toString()+"s left" else "ETA unavailable"
+                            Text(formatBytes(d.downloaded)+" / "+(if(d.total>0L) formatBytes(d.total) else "unknown")+" • "+pct+" • "+speedText+" • "+etaText,color=muted,fontSize=10.sp)
+                            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                TextButton(onClick={activeDownloadControl?.pause();downloadUi=downloadUi?.copy(status="Pausing")},enabled=d.status=="Downloading"||d.status=="Starting"){Text("PAUSE",color=blue)}
+                                TextButton(onClick={activeDownloadControl?.resume();downloadUi=downloadUi?.copy(status="Resuming")},enabled=d.status=="Paused"||d.status=="Pausing"){Text("RESUME",color=blue)}
+                                TextButton(onClick={activeDownloadControl?.cancel();downloadUi=downloadUi?.copy(status="Cancelling")},enabled=d.status=="Downloading"||d.status=="Paused"||d.status=="Starting"||d.status=="Resuming"){Text("CANCEL",color=Color(0xFFFF8585))}
                             }
                         }
                     }
@@ -1475,24 +1488,7 @@ class MainActivity:ComponentActivity() {
                             val records=readDownloads(prefs.getString("downloads","[]")!!)
                             val existing=records.firstOrNull{it.name.equals(pending.asset.name,true)&&it.status in setOf("Queued","Downloading")}
                             if(existing!=null) append("A download for "+pending.asset.name+" is already active. Check /downloads.")
-                            else {
-                                val id=System.currentTimeMillis()
-                                prefs.edit().putString("downloads",writeDownloads((records+DownloadRecord(pending.asset.name,id,"Queued")).takeLast(50))).apply()
-                                launchLookup("/download "+pending.asset.name) {
-                                    try {
-                                        updateDownloadRecord(prefs,id,"Downloading")
-                                        val saved=downloadApkToTree(this@MainActivity,Uri.parse(downloadFolderUri!!),pending.asset)
-                                        updateDownloadRecord(prefs,id,"Completed")
-                                        "Download completed: "+pending.asset.name+"\\nSaved to your selected folder: "+saved
-                                    } catch(e:kotlinx.coroutines.CancellationException) {
-                                        updateDownloadRecord(prefs,id,"Failed")
-                                        throw e
-                                    } catch(e:Exception) {
-                                        updateDownloadRecord(prefs,id,"Failed")
-                                        "Download failed: "+(e.message?: "Could not save the file.")
-                                    }
-                                }
-                            }
+                            else beginDownload(pending.repository,pending.asset)
                         }){Text("DOWNLOAD",color=blue)}},
                         dismissButton={TextButton(onClick={pendingLargeDownload=null}){Text("CANCEL",color=muted)}}
                     )
