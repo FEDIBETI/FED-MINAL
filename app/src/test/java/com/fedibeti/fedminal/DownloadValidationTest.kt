@@ -63,6 +63,19 @@ class DownloadValidationTest {
         assertThrows(IllegalStateException::class.java) { validateCompletedDownload(499L,500L) }
     }
 
+    @Test fun calculatesEtaUsingCeilingSeconds() {
+        assertEquals(10L, calculateEtaSeconds(100L, 0L, 10L))
+        assertEquals(1L, calculateEtaSeconds(100L, 91L, 10L))
+        assertEquals(0L, calculateEtaSeconds(100L, 100L, 10L))
+        assertEquals(0L, calculateEtaSeconds(100L, 120L, 10L))
+    }
+
+    @Test fun unknownEtaInputsReturnUnavailable() {
+        assertEquals(-1L, calculateEtaSeconds(0L, 0L, 10L))
+        assertEquals(-1L, calculateEtaSeconds(100L, 0L, 0L))
+        assertEquals(-1L, calculateEtaSeconds(100L, -1L, 10L))
+    }
+
     @Test fun formatsEtaInReadableUnits() {
         assertEquals("0s", formatDuration(0L))
         assertEquals("59s", formatDuration(59L))

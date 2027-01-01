@@ -229,7 +229,7 @@ class MainActivity:ComponentActivity() {
                     try {
                         val saved=withContext(Dispatchers.IO) {
                             downloadAssetToPartial(asset,partial,control) { downloaded,speed ->
-                                val remaining=if(asset.size>0L && speed>0L) ((asset.size-downloaded).coerceAtLeast(0L)/speed) else -1L
+                                val remaining=calculateEtaSeconds(asset.size,downloaded,speed)
                                 scope.launch { downloadUi=DownloadUi(asset.name,repository,asset.size,downloaded,speed,remaining,if(control.paused) "Paused" else "Downloading") }
                             }
                             if(control.cancelled) throw CancellationException("Download cancelled.")
@@ -1925,6 +1925,9 @@ private fun downloadAssetToPartial(asset:ReleaseAsset,partial:File,control:Downl
     var lastTime=System.currentTimeMillis()
     while(true) {
         control.awaitActive()
+        // Exclude paused time from the next speed sample after a resume.
+        lastBytes=downloaded
+        lastTime=System.currentTimeMillis()
         var current=URL(asset.url)
         var redirects=0
         var connection:HttpURLConnection?=null
@@ -2274,6 +2277,12 @@ private fun writeDownloads(items:List<DownloadRecord>):String {
     val a=JSONArray()
     items.forEach{d->a.put(JSONObject().apply{put("name",d.name);put("id",d.id);put("status",d.status)})}
     return a.toString()
+}
+
+internal fun calculateEtaSeconds(totalSize:Long,downloaded:Long,bytesPerSecond:Long):Long {
+    if(totalSize<=0L || bytesPerSecond<=0L || downloaded<0L) return -1L
+    val remaining=(totalSize-downloaded).coerceAtLeast(0L)
+    return remaining/bytesPerSecond + if(remaining%bytesPerSecond==0L) 0L else 1L
 }
 
 internal fun formatDuration(totalSeconds:Long):String {
