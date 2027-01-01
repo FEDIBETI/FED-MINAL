@@ -379,8 +379,8 @@ Second Line""#);
         let cases: Vec<(&str, Vec<&str>)> = vec![
             (r#"/copy project 'say "hello"'"#, vec!["/copy", "project", r#"say "hello""#]),
             (r#"/copy project "it's fine""#, vec!["/copy", "project", "it's fine"]),
-            (r#"/copy project "folder\\ name""#, vec!["/copy", "project", "folder name"]),
-            (r#"/copy project 'folder\\ name'"#, vec!["/copy", "project", "folder name"]),
+            (r#"/copy project "folder\ name""#, vec!["/copy", "project", "folder name"]),
+            (r#"/copy project 'folder\ name'"#, vec!["/copy", "project", "folder name"]),
         ];
 
         for (input, expected) in cases {
