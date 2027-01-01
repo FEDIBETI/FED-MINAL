@@ -94,6 +94,22 @@ jobs:
             unzip -l "$APK" | grep -q "lib/$ABI/libfedminal_terminal_core.so"
           done
 
+      - name: Publish APK build details
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)"
+          test -n "$APK"
+          SIZE="$(du -h "$APK" | cut -f1)"
+          SHA256="$(sha256sum "$APK" | cut -d' ' -f1)"
+          {
+            echo "## FED-MINAL debug APK"
+            echo ""
+            echo "- **File:** $(basename "$APK")"
+            echo "- **Size:** $SIZE"
+            echo "- **SHA-256:** `$SHA256`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
