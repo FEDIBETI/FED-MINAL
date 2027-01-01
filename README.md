@@ -82,6 +82,10 @@ The v0.2.0 development branch also contains an early online-account foundation:
 
 **Important:** These online-account features are not available to the public yet. The Cloudflare Worker and D1 database have not been deployed or configured, and the GitHub OAuth application credentials and production callback URL still need to be configured. The Creator dashboard and moderation tools are incomplete. Do not treat the current development build as a live account service.
 
+## Backend deployment guide
+
+The online-account backend is intentionally not public until its owner deploys and configures it. Follow [`backend/DEPLOYMENT.md`](backend/DEPLOYMENT.md) for the Cloudflare Worker, D1 schema, required secrets, GitHub OAuth callback, and verification checklist. Never commit credentials or paste secret values into issues, commits, or chat.
+
 ## GitHub account compatibility
 
 - **v0.1.0:** supports repositories owned by `FEDIBETI` only.
