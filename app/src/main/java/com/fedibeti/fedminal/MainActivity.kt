@@ -988,7 +988,7 @@ class MainActivity:ComponentActivity() {
                             LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth(),color=blue)
                             val pct=if(d.total>0L) String.format(java.util.Locale.US,"%.1f%%",progress*100f) else "Size unknown"
                             val speedText=if(d.speed>0L) formatBytes(d.speed)+"/s" else "—"
-                            val etaText=if(d.etaSeconds>=0L && d.speed>0L) d.etaSeconds.toString()+"s left" else "ETA unavailable"
+                            val etaText=if(d.etaSeconds>=0L && d.speed>0L) formatDuration(d.etaSeconds)+" left" else "ETA unavailable"
                             Text(formatBytes(d.downloaded)+" / "+(if(d.total>0L) formatBytes(d.total) else "unknown")+" • "+pct+" • "+speedText+" • "+etaText,color=muted,fontSize=10.sp)
                             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                                 TextButton(onClick={activeDownloadControl?.pause();downloadUi=downloadUi?.copy(status="Pausing")},enabled=d.status=="Downloading"||d.status=="Starting"){Text("PAUSE",color=blue)}
@@ -2274,6 +2274,21 @@ private fun writeDownloads(items:List<DownloadRecord>):String {
     val a=JSONArray()
     items.forEach{d->a.put(JSONObject().apply{put("name",d.name);put("id",d.id);put("status",d.status)})}
     return a.toString()
+}
+
+internal fun formatDuration(totalSeconds:Long):String {
+    if(totalSeconds<0L) return "—"
+    var remaining=totalSeconds
+    val days=remaining/86400L;remaining%=86400L
+    val hours=remaining/3600L;remaining%=3600L
+    val minutes=remaining/60L;val seconds=remaining%60L
+    val parts=mutableListOf<String>()
+    if(days>0L) parts.add(days.toString()+"d")
+    if(hours>0L && parts.size<2) parts.add(hours.toString()+"h")
+    if(minutes>0L && parts.size<2) parts.add(minutes.toString()+"m")
+    if(seconds>0L && parts.size<2) parts.add(seconds.toString()+"s")
+    if(parts.isEmpty()) parts.add("0s")
+    return parts.joinToString(" ")
 }
 
 private fun formatBytes(bytes:Long):String = when {

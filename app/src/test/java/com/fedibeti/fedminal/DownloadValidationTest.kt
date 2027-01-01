@@ -63,6 +63,18 @@ class DownloadValidationTest {
         assertThrows(IllegalStateException::class.java) { validateCompletedDownload(499L,500L) }
     }
 
+    @Test fun formatsEtaInReadableUnits() {
+        assertEquals("0s", formatDuration(0L))
+        assertEquals("59s", formatDuration(59L))
+        assertEquals("1m", formatDuration(60L))
+        assertEquals("1h 1m", formatDuration(3661L))
+        assertEquals("1d 1h", formatDuration(90061L))
+    }
+
+    @Test fun formatsUnknownEtaAsUnavailable() {
+        assertEquals("—", formatDuration(-1L))
+    }
+
     @Test fun rejectsEmptyCompletedDownload() {
         assertThrows(IllegalStateException::class.java) { validateCompletedDownload(0L,0L) }
     }

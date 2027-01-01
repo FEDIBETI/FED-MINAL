@@ -18,7 +18,7 @@ Latest published release: [FED-MINAL v0.1.0](https://github.com/FEDIBETI/FED-MIN
 - Inspect release versions, changelogs, release assets, file sizes, and download counts.
 - Open repository and release pages in GitHub, and copy project and release URLs.
 - Choose a download folder using Android's system folder picker.
-- Track downloads with a live progress panel showing percentage, transferred/total size, speed, and estimated time remaining; pause, resume, or cancel an active transfer.
+- Track downloads with a live progress panel showing percentage, transferred/total size, speed, and human-readable estimated time remaining; pause, resume, or cancel an active transfer.
 - Validate download URLs and redirects, check expected file sizes, verify GitHub SHA-256 digests when available, and validate the downloaded APK archive and Android manifest. Resumed transfers also validate the server's byte range, total size, and response length before continuing.
 - Run automated Android unit tests for resumed-download range validation, safe asset filenames, SHA-256 digest validation, and download-size boundary checks as part of the GitHub Actions build.
 - Avoid overwriting existing files by creating a numbered filename when necessary.
