@@ -5,6 +5,14 @@ All notable FED-MINAL changes are documented here.
 ## [Unreleased] — v0.2.0 development
 
 ### Added
+- Download-manager progress panel with percentage, transferred/total size, transfer speed, estimated time remaining, and pause/resume/cancel controls.
+- Generic latest-release asset downloads by exact filename, including APK, ZIP, JAR, and other release files.
+- File-type-aware MIME handling, ZIP/JAR archive checks, APK manifest validation, and SHA-256 verification when GitHub supplies a digest.
+
+### Fixed
+- Download history now transitions from Queued to Downloading and no longer creates duplicate records for APK downloads.
+
+### Added
 - Public GitHub repository search across all users, with optional creator filters.
 - Public repository listing for a specified creator.
 - GitHub user search and profile information.
