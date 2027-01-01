@@ -116,6 +116,7 @@ class MainActivity:ComponentActivity() {
             var accountBaseUrl by remember { mutableStateOf(prefs.getString("account_api_url","") ?: "") }
             var accountUsername by remember { mutableStateOf("") }
             var accountPassword by remember { mutableStateOf("") }
+            var accountConfirmPassword by remember { mutableStateOf("") }
             var accountToken by remember { mutableStateOf(securePrefs.getString("account_token","") ?: "") }
             var accountInfo by remember { mutableStateOf<JSONObject?>(null) }
             var accountMessage by remember { mutableStateOf("Configure the deployed backend URL to use online accounts.") }
@@ -1461,7 +1462,8 @@ class MainActivity:ComponentActivity() {
                                 Text("SIGN IN OR REGISTER",color=blue,fontSize=11.sp)
                                 OutlinedTextField(value=accountUsername,onValueChange={accountUsername=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Username")},placeholder={Text("3–24 letters, numbers or _")})
                                 OutlinedTextField(value=accountPassword,onValueChange={accountPassword=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Password")},visualTransformation=PasswordVisualTransformation())
-                                Text("Password policy: 12–128 characters. Keep it private.",color=muted,fontSize=11.sp)
+                                OutlinedTextField(value=accountConfirmPassword,onValueChange={accountConfirmPassword=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Confirm password")},visualTransformation=PasswordVisualTransformation())
+                                Text("Password policy: 12–128 characters. Keep it private. Both password fields must match when registering.",color=muted,fontSize=11.sp)
                                 Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                                     Button(onClick={
                                         if(accountBusy) return@Button
@@ -1469,7 +1471,7 @@ class MainActivity:ComponentActivity() {
                                         scope.launch {
                                             try {
                                                 val response=withContext(Dispatchers.IO) {
-                                                    accountRequest(accountBaseUrl,"/auth/login","POST",JSONObject().put("username",accountUsername).put("password",accountPassword))
+                                                    accountRequest(accountBaseUrl,"/auth/login","POST",JSONObject().put("username",accountUsername).put("password",accountPassword).put("confirmPassword",accountConfirmPassword))
                                                 }
                                                 accountToken=response.optString("token")
                                                 if(accountToken.isBlank()) throw IllegalStateException("The server did not return a session.")
@@ -1494,6 +1496,7 @@ class MainActivity:ComponentActivity() {
                                                 securePrefs.edit().putString("account_token",accountToken).apply()
                                                 accountInfo=response.optJSONObject("user")
                                                 accountPassword=""
+                                                accountConfirmPassword=""
                                                 accountMessage="Account created and signed in."
                                             } catch(e:Exception) { accountMessage=e.message ?: "Registration failed." }
                                             finally { accountBusy=false }
