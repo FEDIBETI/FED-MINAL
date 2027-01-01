@@ -62,13 +62,14 @@ private val blue = Color(0xFF36A3FF)
 private val muted = Color(0xFF8B9BB0)
 private const val OWNER = "FEDIBETI"
 private const val REPOSITORY = "FED-MINAL"
-private const val MAX_APK_DOWNLOAD_BYTES = 1024L * 1024L * 1024L
+private const val LARGE_DOWNLOAD_CONFIRM_BYTES = 1024L * 1024L * 1024L
 private val excluded = setOf("voidex", "the-zulfiqar-add-on")
 
 private data class Project(val name:String,val fullName:String,val description:String,val url:String,val icon:String,val stars:Int)
 private data class Release(val tag:String,val title:String,val date:String,val notes:String,val url:String,val assets:List<ReleaseAsset>)
 private data class ReleaseAsset(val name:String,val url:String,val size:Long,val downloads:Int,val digest:String="")
 private data class DownloadRecord(val name:String,val id:Long,val status:String="Queued")
+private data class PendingLargeDownload(val repository:String,val asset:ReleaseAsset)
 
 private object RustTerminal {
     val available:Boolean = runCatching {
@@ -106,6 +107,7 @@ class MainActivity:ComponentActivity() {
             var sortMode by remember { mutableStateOf(prefs.getString("sort_mode","name") ?: "name") }
             var pendingRemoval by remember { mutableStateOf<String?>(null) }
             var pendingDownloadClear by remember { mutableStateOf<String?>(null) }
+            var pendingLargeDownload by remember { mutableStateOf<PendingLargeDownload?>(null) }
             var pendingRestore by remember { mutableStateOf<List<Project>?>(null) }
             var pendingRestoreSkipped by remember { mutableStateOf(0) }
             val sortedProjects=when(sortMode) { "stars" -> projects.sortedWith(compareByDescending<Project>{it.stars}.thenBy{it.name.lowercase()}); "recent" -> projects; else -> projects.sortedBy{it.name.lowercase()} }
@@ -782,7 +784,10 @@ class MainActivity:ComponentActivity() {
                                         val apk=release.assets.firstOrNull{it.name.endsWith(".apk",true)}
                                         if(apk==null) "Release "+release.tag+" has no APK asset."
                                         else if(!isSafeGitHubAssetUrl(apk.url)) "Download blocked: GitHub returned an unexpected or insecure APK URL."
-                                        else {
+                                        else if(apk.size>LARGE_DOWNLOAD_CONFIRM_BYTES) {
+                                            withContext(Dispatchers.Main) { pendingLargeDownload=PendingLargeDownload(fullName,apk) }
+                                            "This APK is over 1 GB. Confirm the download in the popup to continue; FED-MINAL will not block it."
+                                        } else {
                                             val records=readDownloads(prefs.getString("downloads","[]")!!)
                                             val existing=records.firstOrNull{it.name.equals(apk.name,true)&&it.status in setOf("Queued","Downloading")}
                                             if(existing!=null) "A download for "+apk.name+" is already active. Check /downloads."
@@ -1402,6 +1407,39 @@ class MainActivity:ComponentActivity() {
                         }
                     }
                 }
+                if(pendingLargeDownload!=null) {
+                    val pending=pendingLargeDownload!!
+                    AlertDialog(
+                        onDismissRequest={pendingLargeDownload=null},
+                        title={Text("Large download",color=Color.White)},
+                        text={Text("This download file is over 1 GB. Do you still want to download it?\\n\\n"+pending.asset.name+"\\nSize: "+formatBytes(pending.asset.size)+"\\nRepository: "+pending.repository,color=muted)},
+                        confirmButton={TextButton(onClick={
+                            pendingLargeDownload=null
+                            val records=readDownloads(prefs.getString("downloads","[]")!!)
+                            val existing=records.firstOrNull{it.name.equals(pending.asset.name,true)&&it.status in setOf("Queued","Downloading")}
+                            if(existing!=null) append("A download for "+pending.asset.name+" is already active. Check /downloads.")
+                            else {
+                                val id=System.currentTimeMillis()
+                                prefs.edit().putString("downloads",writeDownloads((records+DownloadRecord(pending.asset.name,id,"Queued")).takeLast(50))).apply()
+                                launchLookup("/download "+pending.asset.name) {
+                                    try {
+                                        updateDownloadRecord(prefs,id,"Downloading")
+                                        val saved=downloadApkToTree(this@MainActivity,Uri.parse(downloadFolderUri!!),pending.asset)
+                                        updateDownloadRecord(prefs,id,"Completed")
+                                        "Download completed: "+pending.asset.name+"\\nSaved to your selected folder: "+saved
+                                    } catch(e:kotlinx.coroutines.CancellationException) {
+                                        updateDownloadRecord(prefs,id,"Failed")
+                                        throw e
+                                    } catch(e:Exception) {
+                                        updateDownloadRecord(prefs,id,"Failed")
+                                        "Download failed: "+(e.message?: "Could not save the file.")
+                                    }
+                                }
+                            }
+                        }){Text("DOWNLOAD",color=blue)}},
+                        dismissButton={TextButton(onClick={pendingLargeDownload=null}){Text("CANCEL",color=muted)}}
+                    )
+                }
                 if(showNetworkConfirm && networkTargetUser!=null) {
                     AlertDialog(
                         onDismissRequest={showNetworkConfirm=false;networkTargetUser=null},
@@ -1760,7 +1798,6 @@ private fun downloadApkToTree(context:Context,treeUri:Uri,asset:ReleaseAsset):St
     val safeName=asset.name.trim().replace(Regex("[\\\\/:*?\"<>|]"),"_").let { cleaned ->
         cleaned.takeIf { it.isNotBlank() && it!="." && it!=".." } ?: "download.apk"
     }
-    if(asset.size>MAX_APK_DOWNLOAD_BYTES) throw IllegalStateException("This APK is larger than FED-MINAL’s 1 GB download safety limit.")
     val existingNames=mutableSetOf<String>()
     val children=DocumentsContract.buildChildDocumentsUriUsingTree(treeUri,treeId)
     resolver.query(children,arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),null,null,null)?.use { cursor ->
@@ -1820,9 +1857,6 @@ private fun downloadApkToTree(context:Context,treeUri:Uri,asset:ReleaseAsset):St
                         val count=verifiedInput.read(buffer)
                         if(count<0) break
                         total+=count
-                        if(total>MAX_APK_DOWNLOAD_BYTES) {
-                            throw IllegalStateException("This APK exceeded FED-MINAL’s 1 GB download safety limit. The partial file was removed.")
-                        }
                         output.write(buffer,0,count)
                     }
                     total
