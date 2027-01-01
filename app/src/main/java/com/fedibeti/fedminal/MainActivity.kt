@@ -51,6 +51,11 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
+import java.io.File
+import java.io.FileOutputStream
+import java.io.FileInputStream
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
 import java.net.URL
 import java.security.DigestInputStream
 import java.security.MessageDigest
@@ -70,7 +75,19 @@ private data class Release(val tag:String,val title:String,val date:String,val n
 private data class ReleaseAsset(val name:String,val url:String,val size:Long,val downloads:Int,val digest:String="")
 private data class DownloadRecord(val name:String,val id:Long,val status:String="Queued")
 private data class PendingLargeDownload(val repository:String,val asset:ReleaseAsset)
+private data class DownloadUi(val name:String,val repository:String,val total:Long,val downloaded:Long,val speed:Long,val etaSeconds:Long,val status:String)
 
+private class DownloadControl {
+    @Volatile var paused=false
+    @Volatile var cancelled=false
+    @Synchronized fun pause(){paused=true}
+    @Synchronized fun resume(){paused=false;(this as java.lang.Object).notifyAll()}
+    @Synchronized fun cancel(){cancelled=true;paused=false;(this as java.lang.Object).notifyAll()}
+    @Synchronized fun awaitActive(){
+        while(paused && !cancelled) (this as java.lang.Object).wait()
+        if(cancelled) throw CancellationException("Download cancelled.")
+    }
+}
 private object RustTerminal {
     val available:Boolean = runCatching {
         System.loadLibrary("fedminal_terminal_core")
@@ -108,6 +125,9 @@ class MainActivity:ComponentActivity() {
             var pendingRemoval by remember { mutableStateOf<String?>(null) }
             var pendingDownloadClear by remember { mutableStateOf<String?>(null) }
             var pendingLargeDownload by remember { mutableStateOf<PendingLargeDownload?>(null) }
+            var downloadUi by remember { mutableStateOf<DownloadUi?>(null) }
+            var activeDownloadControl by remember { mutableStateOf<DownloadControl?>(null) }
+            var activeDownloadJob by remember { mutableStateOf<Job?>(null) }
             var pendingRestore by remember { mutableStateOf<List<Project>?>(null) }
             var pendingRestoreSkipped by remember { mutableStateOf(0) }
             val sortedProjects=when(sortMode) { "stars" -> projects.sortedWith(compareByDescending<Project>{it.stars}.thenBy{it.name.lowercase()}); "recent" -> projects; else -> projects.sortedBy{it.name.lowercase()} }
@@ -190,6 +210,43 @@ class MainActivity:ComponentActivity() {
                     } finally {
                         busy=false
                     }
+                }
+            }
+            fun beginDownload(repository:String,asset:ReleaseAsset) {
+                if(activeDownloadJob?.isActive==true) { append("A download is already active. Finish or cancel it first."); return }
+                val control=DownloadControl()
+                val id=System.currentTimeMillis()
+                val partial=File(filesDir,"download-"+id+".part")
+                activeDownloadControl=control
+                downloadUi=DownloadUi(asset.name,repository,asset.size,0L,0L,0L,"Starting")
+                val records=readDownloads(prefs.getString("downloads","[]")!!)
+                prefs.edit().putString("downloads",writeDownloads((records+DownloadRecord(asset.name,id,"Queued")).takeLast(50))).apply()
+                append("> Downloading "+asset.name+" from "+repository)
+                activeDownloadJob=scope.launch {
+                    try {
+                        val saved=withContext(Dispatchers.IO) {
+                            downloadAssetToPartial(asset,partial,control) { downloaded,speed ->
+                                val remaining=if(asset.size>0L && speed>0L) ((asset.size-downloaded).coerceAtLeast(0L)/speed) else -1L
+                                scope.launch { downloadUi=DownloadUi(asset.name,repository,asset.size,downloaded,speed,remaining,if(control.paused) "Paused" else "Downloading") }
+                            }
+                            if(control.cancelled) throw CancellationException("Download cancelled.")
+                            copyVerifiedApkToTree(this@MainActivity,Uri.parse(downloadFolderUri!!),asset,partial)
+                        }
+                        partial.delete()
+                        updateDownloadRecord(prefs,id,"Completed")
+                        downloadUi=downloadUi?.copy(downloaded=asset.size,status="Completed")
+                        append("Download completed: "+asset.name+"; saved as "+saved)
+                    } catch(e:CancellationException) {
+                        partial.delete()
+                        updateDownloadRecord(prefs,id,"Cancelled")
+                        downloadUi=downloadUi?.copy(status="Cancelled")
+                        append("Download cancelled. The incomplete file was removed.")
+                    } catch(e:Exception) {
+                        partial.delete()
+                        updateDownloadRecord(prefs,id,"Failed")
+                        downloadUi=downloadUi?.copy(status="Failed")
+                        append("Download failed: "+(e.message?: "Could not save the file."))
+                    } finally { activeDownloadControl=null;activeDownloadJob=null }
                 }
             }
             fun startGitHubAuth(mode:String) {
