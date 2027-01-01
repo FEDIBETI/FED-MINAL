@@ -2,7 +2,7 @@
 
 **A terminal-driven Android project manager for GitHub repositories and releases.**
 
-FED-MINAL lets you explicitly add public GitHub repositories to a personal project catalogue, inspect repository details and releases, and download APK assets from GitHub Releases.
+FED-MINAL lets you explicitly add public GitHub repositories to a personal project catalogue, inspect repository details and releases, and download release assets from GitHub Releases.
 
 Latest published release: [FED-MINAL v0.1.0](https://github.com/FEDIBETI/FED-MINAL/releases/tag/v0.1.0) · [Download APK](https://github.com/FEDIBETI/FED-MINAL/releases/download/v0.1.0/FED-MINAL-v0.1.0.apk)
 
@@ -17,8 +17,8 @@ Latest published release: [FED-MINAL v0.1.0](https://github.com/FEDIBETI/FED-MIN
 - Search the local catalogue and sort projects by name, star count, or recently added order.
 - Inspect release versions, changelogs, release assets, file sizes, and download counts.
 - Open repository and release pages in GitHub, and copy project and release URLs.
-- Choose the APK download folder using Android's system folder picker.
-- Track downloads and inspect their status.
+- Choose a download folder using Android's system folder picker.
+- Track downloads with a live progress panel showing percentage, transferred/total size, speed, and estimated time remaining; pause, resume, or cancel an active transfer.
 - Validate download URLs and redirects, check expected file sizes, verify GitHub SHA-256 digests when available, and validate the downloaded APK archive and Android manifest.
 - Avoid overwriting existing files by creating a numbered filename when necessary.
 - Back up the catalogue as versioned JSON and restore it through validation and confirmation.
@@ -37,7 +37,8 @@ Development work includes:
 - Add a public repository from any GitHub user or organization explicitly.
 - Inspect external profile and repository information.
 - Browse versions, changelogs, release assets, and release pages for external public repositories.
-- Download APK assets from supported public GitHub Releases.
+- Download APK assets by version, or download any exact-named asset (including ZIP and JAR files) from the latest release.
+- A download manager with progress, speed, ETA, pause/resume/cancel, safe temporary files, and validation before saving.
 - A Settings screen for download-folder management, catalogue sorting, command-history controls, and app information.
 
 The catalogue remains opt-in: search results do **not** automatically add projects. Use an explicit add command to place a repository in the catalogue. Private repositories are not part of this update's current scope.
@@ -62,6 +63,7 @@ The catalogue remains opt-in: search results do **not** automatically add projec
 /open release "latest" from "Creator/ExampleRepo"
 /copy release "latest" from "Creator/ExampleRepo"
 /download version "latest" from "Creator/ExampleRepo"
+/download asset "Example.zip" from "Creator/ExampleRepo"
 /download folder
 /downloads
 ```
@@ -92,7 +94,7 @@ The v0.2.0 development branch also contains an early online-account foundation:
 1. Open the [v0.1.0 release page](https://github.com/FEDIBETI/FED-MINAL/releases/tag/v0.1.0).
 2. Download `FED-MINAL-v0.1.0.apk`.
 3. Open the APK on your Android device and follow Android's installation prompts.
-4. On first launch, choose the folder where FED-MINAL should save downloaded APK files.
+4. On first launch, choose the folder where FED-MINAL should save downloaded release assets.
 
 The published v0.1.0 APK is an early **debug/testing build**, not a production-signed release. Android may ask you to confirm installation.
 
@@ -111,7 +113,7 @@ The Android workflow builds the Rust native library for ARM64, ARM32, and x86-64
 
 - Android only.
 - Public repositories only in the current development scope.
-- Downloads require a published GitHub Release containing an APK asset.
+- Downloads require a published GitHub Release containing the requested asset. Resume requires the release host to support HTTP Range requests.
 - Downloading an APK does not silently install it.
 - The catalogue is local to the device; catalogue backup and restore are available for transferring saved project entries.
 
