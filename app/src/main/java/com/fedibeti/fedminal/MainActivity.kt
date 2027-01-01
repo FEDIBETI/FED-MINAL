@@ -1723,7 +1723,10 @@ private fun accountRequest(base:String,path:String,method:String,body:JSONObject
             requestMethod=method
             connectTimeout=15000
             readTimeout=20000
+            instanceFollowRedirects=false
+            useCaches=false
             setRequestProperty("Accept","application/json")
+            setRequestProperty("Cache-Control","no-store")
             setRequestProperty("User-Agent","FED-MINAL-Android")
             if(!token.isNullOrBlank()) setRequestProperty("Authorization","Bearer "+token)
             if(body!=null) {
