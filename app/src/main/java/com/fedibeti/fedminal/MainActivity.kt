@@ -1894,6 +1894,18 @@ internal fun validateResumeRange(range:String,contentLength:String?,downloaded:L
         if(responseLength==null || responseLength!=end-start+1L) throw IllegalStateException("Server returned an inconsistent resume length. The partial file was not added to the final download.")
     }
 }
+internal fun sanitizeAssetFileName(name:String):String =
+    name.trim().replace(Regex("[\\\\/:*?\"<>|]"),"_").let { cleaned ->
+        cleaned.takeIf { it.isNotBlank() && it!="." && it!=".." } ?: "download.bin"
+    }
+
+internal fun validateSha256Digest(expectedDigest:String,actualDigest:String) {
+    if(!expectedDigest.startsWith("sha256:",true)) return
+    val expected=expectedDigest.substringAfter(":").trim().lowercase()
+    if(!Regex("[0-9a-f]{64}").matches(expected)) throw IllegalStateException("GitHub supplied an invalid SHA-256 digest.")
+    if(expected!=actualDigest.trim().lowercase()) throw IllegalStateException("SHA-256 verification failed; file removed.")
+}
+
 private fun downloadAssetToPartial(asset:ReleaseAsset,partial:File,control:DownloadControl,onProgress:(Long,Long)->Unit) {
     var downloaded=if(partial.exists()) partial.length() else 0L
     var lastBytes=downloaded
@@ -1956,7 +1968,7 @@ private fun copyVerifiedAssetToTree(context:Context,treeUri:Uri,asset:ReleaseAss
     val resolver=context.contentResolver
     val treeId=DocumentsContract.getTreeDocumentId(treeUri)
     val parent=DocumentsContract.buildDocumentUriUsingTree(treeUri,treeId)
-    val safeName=asset.name.trim().replace(Regex("[\\\\/:*?\"<>|]"),"_").let { it.takeIf { n->n.isNotBlank() && n!="." && n!=".." } ?: "download.bin" }
+    val safeName=sanitizeAssetFileName(asset.name)
     val extension=safeName.substringAfterLast('.', "").lowercase()
     val mime=when(extension) {
         "apk" -> "application/vnd.android.package-archive"
@@ -1983,7 +1995,7 @@ private fun copyVerifiedAssetToTree(context:Context,treeUri:Uri,asset:ReleaseAss
             val digest=MessageDigest.getInstance("SHA-256")
             FileInputStream(partial).use { input->val buf=ByteArray(64*1024);while(true){val n=input.read(buf);if(n<0)break;digest.update(buf,0,n)} }
             val actual=digest.digest().joinToString(""){"%02x".format(it.toInt() and 255)}
-            if(actual!=asset.digest.substringAfter(":").trim().lowercase()) throw IllegalStateException("SHA-256 verification failed; file removed.")
+            validateSha256Digest(asset.digest,actual)
         }
         if(extension=="apk" || extension=="zip" || extension=="jar") {
             val archive=ZipInputStream(FileInputStream(partial)).use { zip->
