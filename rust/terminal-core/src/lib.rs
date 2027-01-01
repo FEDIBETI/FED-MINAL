@@ -373,4 +373,21 @@ Second Line""#);
         assert_eq!(parsed.tokens, vec!["/repo", "info", "ExampleRepo"]);
     }
 
+
+    #[test]
+    fn handles_quote_styles_and_escaped_whitespace_in_a_regression_matrix() {
+        let cases: Vec<(&str, Vec<&str>)> = vec![
+            (r#"/copy project 'say "hello"'"#, vec!["/copy", "project", r#"say "hello""#]),
+            (r#"/copy project "it's fine""#, vec!["/copy", "project", "it's fine"]),
+            (r#"/copy project "folder\\ name""#, vec!["/copy", "project", "folder name"]),
+            (r#"/copy project 'folder\\ name'"#, vec!["/copy", "project", "folder name"]),
+        ];
+
+        for (input, expected) in cases {
+            let parsed = parse_command(input);
+            assert!(parsed.valid, "command should parse: {input}");
+            assert_eq!(parsed.tokens, expected, "unexpected tokens for: {input}");
+        }
+    }
+
 }
