@@ -230,7 +230,12 @@ class MainActivity:ComponentActivity() {
                         val saved=withContext(Dispatchers.IO) {
                             downloadAssetToPartial(asset,partial,control) { downloaded,speed ->
                                 val remaining=calculateEtaSeconds(asset.size,downloaded,speed)
-                                scope.launch { downloadUi=DownloadUi(asset.name,repository,asset.size,downloaded,speed,remaining,if(control.paused) "Paused" else "Downloading") }
+                                scope.launch {
+                                    // Ignore queued progress updates after this transfer has ended or been cancelled.
+                                    if(activeDownloadControl===control && downloadUi?.status !in setOf("Cancelling","Cancelled","Completed","Failed")) {
+                                        downloadUi=DownloadUi(asset.name,repository,asset.size,downloaded,speed,remaining,if(control.paused) "Paused" else "Downloading")
+                                    }
+                                }
                             }
                             if(control.cancelled) throw CancellationException("Download cancelled.")
                             copyVerifiedAssetToTree(this@MainActivity,Uri.parse(downloadFolderUri!!),asset,partial)
