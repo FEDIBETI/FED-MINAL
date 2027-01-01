@@ -57,7 +57,6 @@ import java.io.FileInputStream
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import java.net.URL
-import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.util.zip.ZipInputStream
 
@@ -2040,106 +2039,6 @@ private fun copyVerifiedAssetToTree(context:Context,treeUri:Uri,asset:ReleaseAss
         return name
     } catch(e:Exception) { runCatching{DocumentsContract.deleteDocument(resolver,dest)};throw e }
 }
-private fun downloadApkToTree(context:Context,treeUri:Uri,asset:ReleaseAsset):String {
-    val resolver=context.contentResolver
-    val treeId=DocumentsContract.getTreeDocumentId(treeUri)
-    val parent=DocumentsContract.buildDocumentUriUsingTree(treeUri,treeId)
-    val safeName=asset.name.trim().replace(Regex("[\\\\/:*?\"<>|]"),"_").let { cleaned ->
-        cleaned.takeIf { it.isNotBlank() && it!="." && it!=".." } ?: "download.apk"
-    }
-    val existingNames=mutableSetOf<String>()
-    val children=DocumentsContract.buildChildDocumentsUriUsingTree(treeUri,treeId)
-    resolver.query(children,arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),null,null,null)?.use { cursor ->
-        val nameColumn=cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-        if(nameColumn>=0) while(cursor.moveToNext()) existingNames.add(cursor.getString(nameColumn))
-    }
-    val dot=safeName.lastIndexOf('.')
-    val base=if(dot>0) safeName.substring(0,dot) else safeName
-    val extension=if(dot>0) safeName.substring(dot) else ""
-    var destinationName=safeName
-    var suffix=1
-    while(destinationName in existingNames) {
-        destinationName=base+" ("+suffix+")"+extension
-        suffix++
-    }
-    val destination=DocumentsContract.createDocument(resolver,parent,"application/vnd.android.package-archive",destinationName)
-        ?: throw IllegalStateException("Android could not create "+destinationName+" in the selected folder.")
-    var connection:HttpURLConnection?=null
-    try {
-        var currentUrl=URL(asset.url)
-        var redirects=0
-        while(true) {
-            val host=currentUrl.host.lowercase()
-            val trustedHost=host=="github.com" || host=="githubusercontent.com" || host.endsWith(".githubusercontent.com")
-            if(!currentUrl.protocol.equals("https",true) || !trustedHost || (currentUrl.port!=-1 && currentUrl.port!=443)) {
-                throw IllegalStateException("Download redirected to an untrusted address; the file was blocked.")
-            }
-            connection=(currentUrl.openConnection() as HttpURLConnection).apply {
-                connectTimeout=20000
-                readTimeout=30000
-                instanceFollowRedirects=false
-                setRequestProperty("User-Agent","FED-MINAL-Android")
-            }
-            val code=connection.responseCode
-            if(code in setOf(301,302,303,307,308)) {
-                if(redirects>=5) throw IllegalStateException("GitHub download exceeded the redirect limit.")
-                val location=connection.getHeaderField("Location")
-                    ?: throw IllegalStateException("GitHub returned a redirect without a destination.")
-                val nextUrl=URL(currentUrl,location)
-                connection.disconnect()
-                connection=null
-                currentUrl=nextUrl
-                redirects++
-                continue
-            }
-            if(code !in 200..299) throw IllegalStateException("GitHub download returned HTTP "+code+".")
-            break
-        }
-        val activeConnection=connection ?: throw IllegalStateException("GitHub download connection was not established.")
-        val sha256=MessageDigest.getInstance("SHA-256")
-        val copied=resolver.openOutputStream(destination,"w")?.use { output ->
-            activeConnection.inputStream.use { input ->
-                DigestInputStream(input,sha256).use { verifiedInput ->
-                    val buffer=ByteArray(64*1024)
-                    var total=0L
-                    while(true) {
-                        val count=verifiedInput.read(buffer)
-                        if(count<0) break
-                        total+=count
-                        output.write(buffer,0,count)
-                    }
-                    total
-                }
-            }
-        } ?: throw IllegalStateException("Android could not open the selected folder for writing.")
-        if(copied<=0L) throw IllegalStateException("The downloaded file was empty.")
-        if(asset.size>0L && copied!=asset.size) throw IllegalStateException("Download was incomplete: expected "+asset.size+" bytes but received "+copied+".")
-        if(asset.digest.startsWith("sha256:",true)) {
-            val actual=sha256.digest().joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
-            val expected=asset.digest.substringAfter(":").trim().lowercase()
-            if(expected.length!=64 || actual!=expected) throw IllegalStateException("SHA-256 verification failed. The APK was not kept.")
-        }
-        val archiveValid=resolver.openInputStream(destination)?.use { stream ->
-            ZipInputStream(stream).use { zip ->
-                var foundManifest=false
-                val buffer=ByteArray(16*1024)
-                while(true) {
-                    val entry=zip.nextEntry ?: break
-                    if(entry.name=="AndroidManifest.xml") foundManifest=true
-                    while(zip.read(buffer)!=-1) { /* Read every entry to verify the complete archive. */ }
-                    zip.closeEntry()
-                }
-                foundManifest
-            }
-        } ?: false
-        if(!archiveValid) throw IllegalStateException("The downloaded file is not a complete, valid Android APK archive. The file was not kept.")
-        return destinationName
-    } catch(e:Exception) {
-        runCatching { DocumentsContract.deleteDocument(resolver,destination) }
-        throw e
-    } finally { connection?.disconnect() }
-}
-
 private fun updateDownloadRecord(prefs:android.content.SharedPreferences,id:Long,status:String) {
     val updated=readDownloads(prefs.getString("downloads","[]")!!).map { if(it.id==id) it.copy(status=status) else it }
     prefs.edit().putString("downloads",writeDownloads(updated)).apply()

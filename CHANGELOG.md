@@ -31,6 +31,7 @@ All notable FED-MINAL changes are documented here.
 - Cloudflare Workers + D1 backend foundation, including schema and incremental GitHub OAuth handoff migration.
 
 ### Improved
+- Removed the unused legacy APK-only download path; all release assets now use the shared verified download pipeline, avoiding duplicate validation and file-copy implementations.
 - Download ETA rounds up partial seconds and resets its speed sample after a pause, avoiding misleading estimates after resuming.
 - Resume-range validation now rejects overflowing inclusive byte lengths, with regression tests for offsets, totals, malformed headers, and response lengths.
 - Download progress callbacks now ignore stale queued updates after cancellation, completion, or failure, preventing the UI from reverting to an active state.
