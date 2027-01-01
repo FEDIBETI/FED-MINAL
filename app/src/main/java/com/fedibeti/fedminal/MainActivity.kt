@@ -111,6 +111,8 @@ class MainActivity:ComponentActivity() {
         super.onCreate(savedInstanceState)
         val prefs=getSharedPreferences("fed_minal",MODE_PRIVATE)
         val securePrefs=EncryptedSharedPreferences.create(this,"fed_minal_secure",MasterKey.Builder(this).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM)
+        // Partial transfers are intentionally not resumed after process death yet; remove stale private temp files.
+        filesDir.listFiles()?.filter { it.isFile && it.name.startsWith("download-") && it.name.endsWith(".part") }?.forEach { runCatching { it.delete() } }
         val savedDownloads=readDownloads(prefs.getString("downloads","[]")!!)
         val interruptedCount=savedDownloads.count{it.status=="Queued"||it.status=="Downloading"}
         if(interruptedCount>0) {
