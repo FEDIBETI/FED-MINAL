@@ -32,6 +32,7 @@ All notable FED-MINAL changes are documented here.
 
 ### Improved
 - Download ETA rounds up partial seconds and resets its speed sample after a pause, avoiding misleading estimates after resuming.
+- Resume-range validation now rejects overflowing inclusive byte lengths, with regression tests for offsets, totals, malformed headers, and response lengths.
 - Download ETA is now displayed in readable days, hours, minutes, and seconds instead of a raw seconds count.
 - Resumed downloads now validate the complete HTTP `Content-Range` metadata, expected total size, and response length before appending bytes.
 - Added automated unit tests for resumed-download range metadata, safe asset filename sanitization, SHA-256 digest validation, and download-size boundary checks; Android CI runs them before building the APK.

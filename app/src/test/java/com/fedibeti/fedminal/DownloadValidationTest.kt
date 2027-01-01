@@ -5,6 +5,51 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class DownloadValidationTest {
+
+    @Test fun acceptsValidResumeRangeWithMatchingLength() {
+        validateResumeRange("bytes 500-999/1000", "500", 500L, 1000L)
+    }
+
+    @Test fun acceptsValidResumeRangeWithoutContentLength() {
+        validateResumeRange("bytes 500-999/1000", null, 500L, 1000L)
+    }
+
+    @Test fun rejectsResumeRangeWithWrongStartOffset() {
+        assertThrows(IllegalStateException::class.java) {
+            validateResumeRange("bytes 499-999/1000", "501", 500L, 1000L)
+        }
+    }
+
+    @Test fun rejectsResumeRangeWithMismatchedTotalSize() {
+        assertThrows(IllegalStateException::class.java) {
+            validateResumeRange("bytes 500-999/1200", "500", 500L, 1000L)
+        }
+    }
+
+    @Test fun rejectsResumeRangeWhoseEndExceedsTotalSize() {
+        assertThrows(IllegalStateException::class.java) {
+            validateResumeRange("bytes 500-1000/1000", "501", 500L, 1000L)
+        }
+    }
+
+    @Test fun rejectsMalformedResumeRange() {
+        assertThrows(IllegalStateException::class.java) {
+            validateResumeRange("500-999/1000", "500", 500L, 1000L)
+        }
+    }
+
+    @Test fun rejectsInconsistentResumeContentLength() {
+        assertThrows(IllegalStateException::class.java) {
+            validateResumeRange("bytes 500-999/1000", "499", 500L, 1000L)
+        }
+    }
+
+    @Test fun rejectsResumeRangeLengthOverflow() {
+        assertThrows(IllegalStateException::class.java) {
+            validateResumeRange("bytes 0-9223372036854775807/*", null, 0L, 0L)
+        }
+    }
+
     @Test fun sanitizesPathSeparatorsAndInvalidCharacters() {
         assertEquals("folder_name_test_.zip", sanitizeAssetFileName("folder/name:test?.zip"))
     }

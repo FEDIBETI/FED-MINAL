@@ -1889,9 +1889,13 @@ internal fun validateResumeRange(range:String,contentLength:String?,downloaded:L
     if(start!=downloaded || end<start || (total!=null && (total<=end || (expectedSize>0L && total!=expectedSize)))) {
         throw IllegalStateException("Server returned a mismatched resume range or file size. The partial file was not added to the final download.")
     }
+    // Avoid overflow when calculating the inclusive Content-Range length.
+    val rangeDifference=end-start
+    if(rangeDifference==Long.MAX_VALUE) throw IllegalStateException("Server returned an invalid resume range length.")
+    val expectedResponseLength=rangeDifference+1L
     if(contentLength!=null) {
         val responseLength=contentLength.toLongOrNull()
-        if(responseLength==null || responseLength!=end-start+1L) throw IllegalStateException("Server returned an inconsistent resume length. The partial file was not added to the final download.")
+        if(responseLength==null || responseLength!=expectedResponseLength) throw IllegalStateException("Server returned an inconsistent resume length. The partial file was not added to the final download.")
     }
 }
 internal fun sanitizeAssetFileName(name:String):String =
