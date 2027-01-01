@@ -223,6 +223,7 @@ class MainActivity:ComponentActivity() {
                 prefs.edit().putString("downloads",writeDownloads((records+DownloadRecord(asset.name,id,"Queued")).takeLast(50))).apply()
                 append("> Downloading "+asset.name+" from "+repository)
                 activeDownloadJob=scope.launch {
+                    updateDownloadRecord(prefs,id,"Downloading")
                     try {
                         val saved=withContext(Dispatchers.IO) {
                             downloadAssetToPartial(asset,partial,control) { downloaded,speed ->
@@ -230,7 +231,7 @@ class MainActivity:ComponentActivity() {
                                 scope.launch { downloadUi=DownloadUi(asset.name,repository,asset.size,downloaded,speed,remaining,if(control.paused) "Paused" else "Downloading") }
                             }
                             if(control.cancelled) throw CancellationException("Download cancelled.")
-                            copyVerifiedApkToTree(this@MainActivity,Uri.parse(downloadFolderUri!!),asset,partial)
+                            copyVerifiedAssetToTree(this@MainActivity,Uri.parse(downloadFolderUri!!),asset,partial)
                         }
                         partial.delete()
                         updateDownloadRecord(prefs,id,"Completed")
@@ -373,7 +374,7 @@ class MainActivity:ComponentActivity() {
                             }
                         }
                     }
-                    cmd.equals("/help",true)->log(cmd,"Commands:\n/help\n/settings\n/list apps\n/search apps \"query\"\n/search repo \"Repository-Name\" [from \"Creator\"]\n/search repos \"query\" [from \"Creator\"]\n/search repos from \"Creator\"\n/search user \"Creator\"\n/profile info \"Creator\"\n/repo info \"Repository-Name\" from \"Creator\"\n/sort apps name|stars|recent\n/add app \"Repository-Name\"\n/add repo \"Repository-Name\" [from \"Creator\"] or /add repo \"Creator/Repository\"\n/open repo \"Repository-Name\"\n/open releases \"Repository-Name\"\n/project open \"Repository-Name\"\n/project info \"Repository-Name\"\n/project check \"Repository-Name\"\n/project refresh \"Repository-Name\"\n/remove app \"Repository-Name\"\n/versions [\"Repository-Name\" [from \"Creator\"]]\n/changelog [\"Repository-Name\" [from \"Creator\"]]\n/release assets \"latest\" from \"Creator/Repository\"\n/open release \"latest\" from \"Creator/Repository\"\n/copy release \"latest\" from \"Creator/Repository\"\n/download folder\n/download version \"latest\" from \"Creator/Repository\"\n/downloads\n/downloads clear completed|failed\n/downloads clear confirm\n/downloads clear cancel\n/history\n/clear history\n/copy project \"Repository-Name\"\n/copy history\n/stats\n/copy catalogue\n/backup catalogue\n/restore catalogue\n/restore confirm\n/restore cancel\n/clear terminal\n/connection\n/engine\n/info")
+                    cmd.equals("/help",true)->log(cmd,"Commands:\n/help\n/settings\n/list apps\n/search apps \"query\"\n/search repo \"Repository-Name\" [from \"Creator\"]\n/search repos \"query\" [from \"Creator\"]\n/search repos from \"Creator\"\n/search user \"Creator\"\n/profile info \"Creator\"\n/repo info \"Repository-Name\" from \"Creator\"\n/sort apps name|stars|recent\n/add app \"Repository-Name\"\n/add repo \"Repository-Name\" [from \"Creator\"] or /add repo \"Creator/Repository\"\n/open repo \"Repository-Name\"\n/open releases \"Repository-Name\"\n/project open \"Repository-Name\"\n/project info \"Repository-Name\"\n/project check \"Repository-Name\"\n/project refresh \"Repository-Name\"\n/remove app \"Repository-Name\"\n/versions [\"Repository-Name\" [from \"Creator\"]]\n/changelog [\"Repository-Name\" [from \"Creator\"]]\n/release assets \"latest\" from \"Creator/Repository\"\n/open release \"latest\" from \"Creator/Repository\"\n/copy release \"latest\" from \"Creator/Repository\"\n/download folder\n/download version \"latest\" from \"Creator/Repository\"\n/download asset \"filename.zip\" from \"Creator/Repository\" (latest release)\n/downloads\n/downloads clear completed|failed\n/downloads clear confirm\n/downloads clear cancel\n/history\n/clear history\n/copy project \"Repository-Name\"\n/copy history\n/stats\n/copy catalogue\n/backup catalogue\n/restore catalogue\n/restore confirm\n/restore cancel\n/clear terminal\n/connection\n/engine\n/info")
                     cmd.equals("/list apps",true)->log(cmd,if(sortedProjects.isEmpty()) "Catalogue empty. Try /add app \"Draxzix-Player\"." else sortedProjects.joinToString("\n"){it.fullName})
                     cmd.startsWith("/sort apps ",true)->{
                         val mode=cmd.substringAfter("/sort apps ").trim().lowercase()
@@ -823,6 +824,41 @@ class MainActivity:ComponentActivity() {
                         }
                     }
                     cmd.equals("/download folder",true)->{ folderPicker.launch(downloadFolderUri?.let{Uri.parse(it)}); log(cmd,"Choose a folder for downloaded APK files.") }
+                    cmd.startsWith("/download asset ",true)->{
+                        val rawTarget=cmd.substringAfter("/download asset ").trim()
+                        val fromIndex=rawTarget.lastIndexOf(" from ")
+                        val assetName=(if(fromIndex>=0) rawTarget.substring(0,fromIndex) else rawTarget).trim().removeSurrounding("\\\"").removeSurrounding("'")
+                        val targetRepo=if(fromIndex>=0) rawTarget.substring(fromIndex+6).trim().removeSurrounding("\\\"").removeSurrounding("'") else ""
+                        val fullName=resolveRepositoryTarget(targetRepo,projects)
+                        if(fullName==null) log(cmd,"Usage: /download asset \\"filename.zip\\" from \\"Creator/Repository\\"")
+                        else if(assetName.isBlank()) log(cmd,"Specify the exact release asset filename.")
+                        else if(downloadFolderUri.isNullOrBlank()) log(cmd,"No download folder selected. Use /download folder first.")
+                        else launchLookup(cmd) {
+                            when(val result=fetchReleases(fullName)) {
+                                is ApiResult.Success -> {
+                                    val release=result.value.firstOrNull()
+                                    val asset=release?.assets?.firstOrNull{it.name.equals(assetName,true)}
+                                    if(release==null) "No published releases found for "+fullName+"."
+                                    else if(asset==null) "Asset not found in latest release "+release.tag+": "+assetName
+                                    else if(!isSafeGitHubAssetUrl(asset.url)) "Download blocked: GitHub returned an unexpected or insecure asset URL."
+                                    else if(asset.size>LARGE_DOWNLOAD_CONFIRM_BYTES) {
+                                        withContext(Dispatchers.Main) { pendingLargeDownload=PendingLargeDownload(fullName,asset) }
+                                        "This asset is over 1 GB. Confirm the download in the popup to continue; FED-MINAL will not block it."
+                                    } else {
+                                        val records=readDownloads(prefs.getString("downloads","[]")!!)
+                                        val existing=records.firstOrNull{it.name.equals(asset.name,true)&&it.status in setOf("Queued","Downloading")}
+                                        if(existing!=null) "A download for "+asset.name+" is already active. Check /downloads."
+                                        else {
+                                            withContext(Dispatchers.Main) { beginDownload(fullName,asset) }
+                                            "Download queued: "+asset.name+". Track it in the download panel."
+                                        }
+                                    }
+                                }
+                                ApiResult.Missing -> "No published releases found for "+fullName+"."
+                                is ApiResult.Error -> "GitHub error: "+result.message
+                            }
+                        }
+                    }
                     cmd.startsWith("/download version ",true)->{
                         val rawTarget=cmd.substringAfter("/download version ").trim()
                         val fromIndex=rawTarget.lastIndexOf(" from ")
@@ -1905,11 +1941,23 @@ private fun downloadAssetToPartial(asset:ReleaseAsset,partial:File,control:Downl
     }
 }
 
-private fun copyVerifiedApkToTree(context:Context,treeUri:Uri,asset:ReleaseAsset,partial:File):String {
+private fun copyVerifiedAssetToTree(context:Context,treeUri:Uri,asset:ReleaseAsset,partial:File):String {
     val resolver=context.contentResolver
     val treeId=DocumentsContract.getTreeDocumentId(treeUri)
     val parent=DocumentsContract.buildDocumentUriUsingTree(treeUri,treeId)
-    val safeName=asset.name.trim().replace(Regex("[\\\\/:*?\"<>|]"),"_").ifBlank{"download.apk"}
+    val safeName=asset.name.trim().replace(Regex("[\\\\/:*?\"<>|]"),"_").let { it.takeIf { n->n.isNotBlank() && n!="." && n!=".." } ?: "download.bin" }
+    val extension=safeName.substringAfterLast('.', "").lowercase()
+    val mime=when(extension) {
+        "apk" -> "application/vnd.android.package-archive"
+        "zip" -> "application/zip"
+        "jar" -> "application/java-archive"
+        "json" -> "application/json"
+        "txt","log" -> "text/plain"
+        "pdf" -> "application/pdf"
+        "png" -> "image/png"
+        "jpg","jpeg" -> "image/jpeg"
+        else -> "application/octet-stream"
+    }
     val existing=mutableSetOf<String>()
     resolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(treeUri,treeId),arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),null,null,null)?.use { c ->
         val col=c.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME);if(col>=0) while(c.moveToNext()) existing.add(c.getString(col))
@@ -1917,7 +1965,7 @@ private fun copyVerifiedApkToTree(context:Context,treeUri:Uri,asset:ReleaseAsset
     val dot=safeName.lastIndexOf(".");val base=if(dot>0)safeName.substring(0,dot) else safeName;val ext=if(dot>0)safeName.substring(dot) else ""
     var name=safeName;var suffix=1
     while(name in existing){name=base+" ("+suffix+")"+ext;suffix++}
-    val dest=DocumentsContract.createDocument(resolver,parent,"application/vnd.android.package-archive",name)?:throw IllegalStateException("Could not create the destination file.")
+    val dest=DocumentsContract.createDocument(resolver,parent,mime,name)?:throw IllegalStateException("Could not create the destination file.")
     try {
         resolver.openOutputStream(dest,"w")?.use { out->FileInputStream(partial).use { input->input.copyTo(out) } }?:throw IllegalStateException("Could not write to the selected folder.")
         if(asset.digest.startsWith("sha256:",true)) {
@@ -1926,8 +1974,22 @@ private fun copyVerifiedApkToTree(context:Context,treeUri:Uri,asset:ReleaseAsset
             val actual=digest.digest().joinToString(""){"%02x".format(it.toInt() and 255)}
             if(actual!=asset.digest.substringAfter(":").trim().lowercase()) throw IllegalStateException("SHA-256 verification failed; file removed.")
         }
-        val valid=ZipInputStream(FileInputStream(partial)).use { zip->var found=false;val b=ByteArray(16*1024);while(true){val e=zip.nextEntry?:break;if(e.name=="AndroidManifest.xml")found=true;while(zip.read(b)!=-1){};zip.closeEntry()};found }
-        if(!valid) throw IllegalStateException("Downloaded file is not a valid APK archive.")
+        if(extension=="apk" || extension=="zip" || extension=="jar") {
+            val archive=ZipInputStream(FileInputStream(partial)).use { zip->
+                var entries=0
+                var hasManifest=false
+                val buffer=ByteArray(16*1024)
+                while(true) {
+                    val entry=zip.nextEntry?:break
+                    entries++
+                    if(entry.name=="AndroidManifest.xml") hasManifest=true
+                    while(zip.read(buffer)!=-1) {}
+                    zip.closeEntry()
+                }
+                entries>0 && (extension!="apk" || hasManifest)
+            }
+            if(!archive) throw IllegalStateException(if(extension=="apk") "Downloaded file is not a valid APK archive." else "Downloaded file is not a valid ZIP/JAR archive.")
+        }
         return name
     } catch(e:Exception) { runCatching{DocumentsContract.deleteDocument(resolver,dest)};throw e }
 }
