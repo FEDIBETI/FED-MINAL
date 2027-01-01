@@ -20,6 +20,7 @@ Latest published release: [FED-MINAL v0.1.0](https://github.com/FEDIBETI/FED-MIN
 - Choose a download folder using Android's system folder picker.
 - Track downloads with a live progress panel showing percentage, transferred/total size, speed, and estimated time remaining; pause, resume, or cancel an active transfer.
 - Validate download URLs and redirects, check expected file sizes, verify GitHub SHA-256 digests when available, and validate the downloaded APK archive and Android manifest. Resumed transfers also validate the server's byte range, total size, and response length before continuing.
+- Run automated Android unit tests for resumed-download range and length validation as part of the GitHub Actions build.
 - Avoid overwriting existing files by creating a numbered filename when necessary.
 - Back up the catalogue as versioned JSON and restore it through validation and confirmation.
 - Persistent terminal command history.

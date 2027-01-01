@@ -1880,6 +1880,20 @@ private fun isSafeGitHubAssetUrl(raw:String):Boolean = try {
     uri.scheme.equals("https",true) && uri.host.equals("github.com",true)
 } catch(_:Exception){false}
 
+internal fun validateResumeRange(range:String,contentLength:String?,downloaded:Long,expectedSize:Long) {
+    val match=Regex("^bytes (\\d+)-(\\d+)/(\\d+|\\*)$").matchEntire(range)
+        ?: throw IllegalStateException("Server returned an invalid resume range. The partial file was not added to the final download.")
+    val start=match.groupValues[1].toLongOrNull() ?: throw IllegalStateException("Server returned an invalid resume offset.")
+    val end=match.groupValues[2].toLongOrNull() ?: throw IllegalStateException("Server returned an invalid resume end.")
+    val total=match.groupValues[3].takeIf { it!="*" }?.toLongOrNull()
+    if(start!=downloaded || end<start || (total!=null && (total<=end || (expectedSize>0L && total!=expectedSize)))) {
+        throw IllegalStateException("Server returned a mismatched resume range or file size. The partial file was not added to the final download.")
+    }
+    if(contentLength!=null) {
+        val responseLength=contentLength.toLongOrNull()
+        if(responseLength==null || responseLength!=end-start+1L) throw IllegalStateException("Server returned an inconsistent resume length. The partial file was not added to the final download.")
+    }
+}
 private fun downloadAssetToPartial(asset:ReleaseAsset,partial:File,control:DownloadControl,onProgress:(Long,Long)->Unit) {
     var downloaded=if(partial.exists()) partial.length() else 0L
     var lastBytes=downloaded
@@ -1907,23 +1921,7 @@ private fun downloadAssetToPartial(asset:ReleaseAsset,partial:File,control:Downl
                 }
                 if(downloaded>0L && code!=206) throw IllegalStateException("This server does not support safe resume (HTTP Range). Cancel and restart this download.")
                 if(downloaded==0L && code !in 200..299) throw IllegalStateException("GitHub download returned HTTP "+code+".")
-                if(downloaded>0L) {
-                    val range=connection.getHeaderField("Content-Range").orEmpty()
-                    val match=Regex("^bytes (\\d+)-(\\d+)/(\\d+|\\*)$").matchEntire(range)
-                        ?: throw IllegalStateException("Server returned an invalid resume range. The partial file was not added to the final download.")
-                    val start=match.groupValues[1].toLongOrNull()
-                        ?: throw IllegalStateException("Server returned an invalid resume offset.")
-                    val end=match.groupValues[2].toLongOrNull()
-                        ?: throw IllegalStateException("Server returned an invalid resume end.")
-                    val total=match.groupValues[3].takeIf { it!="*" }?.toLongOrNull()
-                    if(start!=downloaded || end<start || (total!=null && (total<=end || (asset.size>0L && total!=asset.size)))) {
-                        throw IllegalStateException("Server returned a mismatched resume range or file size. The partial file was not added to the final download.")
-                    }
-                    val responseLength=connection.getHeaderField("Content-Length")?.toLongOrNull()
-                    if(responseLength!=null && responseLength!=end-start+1L) {
-                        throw IllegalStateException("Server returned an inconsistent resume length. The partial file was not added to the final download.")
-                    }
-                }
+                if(downloaded>0L) validateResumeRange(connection.getHeaderField("Content-Range").orEmpty(),connection.getHeaderField("Content-Length"),downloaded,asset.size)
                 break
             }
             val active=connection?:throw IllegalStateException("Download connection unavailable.")

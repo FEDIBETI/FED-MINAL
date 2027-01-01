@@ -32,6 +32,7 @@ All notable FED-MINAL changes are documented here.
 
 ### Improved
 - Resumed downloads now validate the complete HTTP `Content-Range` metadata, expected total size, and response length before appending bytes.
+- Added automated unit tests for valid, malformed, mismatched, and incomplete resumed-download range metadata; Android CI now runs them before building the APK.
 - APK downloads no longer have a 1 GB hard cap; files declared over 1 GB require explicit confirmation before downloading. Invalid release asset filenames are sanitized.
 - Added Rust JSON-boundary tests covering multiline arguments, Unicode with escaped quotes, and structured invalid-quote responses.
 - Expanded Rust parser regression coverage for mixed quote styles and escaped whitespace.
