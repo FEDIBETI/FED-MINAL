@@ -62,6 +62,7 @@ private val blue = Color(0xFF36A3FF)
 private val muted = Color(0xFF8B9BB0)
 private const val OWNER = "FEDIBETI"
 private const val REPOSITORY = "FED-MINAL"
+private const val MAX_APK_DOWNLOAD_BYTES = 1024L * 1024L * 1024L
 private val excluded = setOf("voidex", "the-zulfiqar-add-on")
 
 private data class Project(val name:String,val fullName:String,val description:String,val url:String,val icon:String,val stars:Int)
@@ -1756,7 +1757,10 @@ private fun downloadApkToTree(context:Context,treeUri:Uri,asset:ReleaseAsset):St
     val resolver=context.contentResolver
     val treeId=DocumentsContract.getTreeDocumentId(treeUri)
     val parent=DocumentsContract.buildDocumentUriUsingTree(treeUri,treeId)
-    val safeName=asset.name.replace(Regex("[\\\\/:*?\"<>|]"),"_")
+    val safeName=asset.name.trim().replace(Regex("[\\\\/:*?\"<>|]"),"_").let { cleaned ->
+        cleaned.takeIf { it.isNotBlank() && it!="." && it!=".." } ?: "download.apk"
+    }
+    if(asset.size>MAX_APK_DOWNLOAD_BYTES) throw IllegalStateException("This APK is larger than FED-MINAL’s 1 GB download safety limit.")
     val existingNames=mutableSetOf<String>()
     val children=DocumentsContract.buildChildDocumentsUriUsingTree(treeUri,treeId)
     resolver.query(children,arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),null,null,null)?.use { cursor ->
@@ -1809,7 +1813,20 @@ private fun downloadApkToTree(context:Context,treeUri:Uri,asset:ReleaseAsset):St
         val sha256=MessageDigest.getInstance("SHA-256")
         val copied=resolver.openOutputStream(destination,"w")?.use { output ->
             activeConnection.inputStream.use { input ->
-                DigestInputStream(input,sha256).use { verifiedInput -> verifiedInput.copyTo(output) }
+                DigestInputStream(input,sha256).use { verifiedInput ->
+                    val buffer=ByteArray(64*1024)
+                    var total=0L
+                    while(true) {
+                        val count=verifiedInput.read(buffer)
+                        if(count<0) break
+                        total+=count
+                        if(total>MAX_APK_DOWNLOAD_BYTES) {
+                            throw IllegalStateException("This APK exceeded FED-MINAL’s 1 GB download safety limit. The partial file was removed.")
+                        }
+                        output.write(buffer,0,count)
+                    }
+                    total
+                }
             }
         } ?: throw IllegalStateException("Android could not open the selected folder for writing.")
         if(copied<=0L) throw IllegalStateException("The downloaded file was empty.")
