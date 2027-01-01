@@ -38,4 +38,33 @@ class DownloadValidationTest {
             validateSha256Digest("sha256:"+"a".repeat(64),"b".repeat(64))
         }
     }
+    @Test fun acceptsProgressWithinExpectedSize() {
+        validateDownloadProgress(500L,500L)
+        validateDownloadProgress(200L,500L)
+    }
+
+    @Test fun rejectsProgressBeyondExpectedSize() {
+        assertThrows(IllegalStateException::class.java) { validateDownloadProgress(501L,500L) }
+    }
+
+    @Test fun acceptsUnknownExpectedSize() {
+        validateDownloadProgress(1234L,0L)
+    }
+
+    @Test fun rejectsNegativeProgress() {
+        assertThrows(IllegalStateException::class.java) { validateDownloadProgress(-1L,500L) }
+    }
+
+    @Test fun acceptsExactCompletedDownload() {
+        validateCompletedDownload(500L,500L)
+    }
+
+    @Test fun rejectsIncompleteCompletedDownload() {
+        assertThrows(IllegalStateException::class.java) { validateCompletedDownload(499L,500L) }
+    }
+
+    @Test fun rejectsEmptyCompletedDownload() {
+        assertThrows(IllegalStateException::class.java) { validateCompletedDownload(0L,0L) }
+    }
+
 }

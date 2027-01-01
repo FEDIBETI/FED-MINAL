@@ -32,8 +32,9 @@ All notable FED-MINAL changes are documented here.
 
 ### Improved
 - Resumed downloads now validate the complete HTTP `Content-Range` metadata, expected total size, and response length before appending bytes.
-- Added automated unit tests for resumed-download range metadata, safe asset filename sanitization, and SHA-256 digest validation; Android CI runs them before building the APK.
+- Added automated unit tests for resumed-download range metadata, safe asset filename sanitization, SHA-256 digest validation, and download-size boundary checks; Android CI runs them before building the APK.
 - Centralized release-asset filename sanitization and SHA-256 digest validation so malformed GitHub metadata is rejected consistently.
+- Downloads now stop immediately if transferred bytes exceed the declared asset size, with automated tests for exact, incomplete, unknown-size, and over-limit transfer boundaries.
 - APK downloads no longer have a 1 GB hard cap; files declared over 1 GB require explicit confirmation before downloading. Invalid release asset filenames are sanitized.
 - Added Rust JSON-boundary tests covering multiline arguments, Unicode with escaped quotes, and structured invalid-quote responses.
 - Expanded Rust parser regression coverage for mixed quote styles and escaped whitespace.

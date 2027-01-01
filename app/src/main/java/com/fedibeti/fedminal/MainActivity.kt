@@ -1906,6 +1906,19 @@ internal fun validateSha256Digest(expectedDigest:String,actualDigest:String) {
     if(expected!=actualDigest.trim().lowercase()) throw IllegalStateException("SHA-256 verification failed; file removed.")
 }
 
+internal fun validateDownloadProgress(downloaded:Long,expectedSize:Long) {
+    if(downloaded<0L || (expectedSize>0L && downloaded>expectedSize)) {
+        throw IllegalStateException("Downloaded data exceeded the expected file size.")
+    }
+}
+
+internal fun validateCompletedDownload(downloaded:Long,expectedSize:Long) {
+    if(downloaded<=0L) throw IllegalStateException("The downloaded file was empty.")
+    if(expectedSize>0L && downloaded!=expectedSize) {
+        throw IllegalStateException("Download ended early: expected "+formatBytes(expectedSize)+", received "+formatBytes(downloaded)+".")
+    }
+}
+
 private fun downloadAssetToPartial(asset:ReleaseAsset,partial:File,control:DownloadControl,onProgress:(Long,Long)->Unit) {
     var downloaded=if(partial.exists()) partial.length() else 0L
     var lastBytes=downloaded
@@ -1944,7 +1957,7 @@ private fun downloadAssetToPartial(asset:ReleaseAsset,partial:File,control:Downl
                         if(control.paused || control.cancelled) break
                         val count=input.read(buffer)
                         if(count<0) break
-                        output.write(buffer,0,count);downloaded+=count
+                        output.write(buffer,0,count);downloaded+=count;validateDownloadProgress(downloaded,asset.size)
                         val now=System.currentTimeMillis()
                         if(now-lastTime>=500L) {
                             val speed=((downloaded-lastBytes)*1000L/(now-lastTime)).coerceAtLeast(0L)
@@ -1958,8 +1971,7 @@ private fun downloadAssetToPartial(asset:ReleaseAsset,partial:File,control:Downl
         } finally { connection?.disconnect() }
         if(control.cancelled) throw CancellationException("Download cancelled.")
         if(control.paused) continue
-        if(asset.size>0L && downloaded!=asset.size) throw IllegalStateException("Download ended early: expected "+formatBytes(asset.size)+", received "+formatBytes(downloaded)+".")
-        if(downloaded<=0L) throw IllegalStateException("The downloaded file was empty.")
+        validateCompletedDownload(downloaded,asset.size)
         return
     }
 }
