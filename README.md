@@ -18,8 +18,7 @@ Latest published release: [FED-MINAL v0.1.0](https://github.com/FEDIBETI/FED-MIN
 - Inspect release versions, changelogs, release assets, file sizes, and download counts.
 - Open repository and release pages in GitHub, and copy project and release URLs.
 - Choose a download folder using Android's system folder picker.
-- Track downloads with a live progress panel showing percentage, transferred/total size, speed, and human-readable estimated time remaining with rounded-up seconds and pause-aware speed sampling; pause, resume, or cancel an active transfer.
-- Validate download URLs and redirects, check expected file sizes, verify GitHub SHA-256 digests when available, and validate the downloaded APK archive and Android manifest. Resumed transfers also validate the server's byte range, total size, and response length before continuing.
+- Validate download URLs and redirects, check expected file sizes, verify GitHub SHA-256 digests when available, and validate downloaded APK archives and Android manifests.
 - Run automated Android unit tests for resumed-download range validation, safe asset filenames, SHA-256 digest validation, and download-size boundary checks as part of the GitHub Actions build.
 - Avoid overwriting existing files by creating a numbered filename when necessary.
 - Back up the catalogue as versioned JSON and restore it through validation and confirmation.
@@ -40,6 +39,7 @@ Development work includes:
 - Browse versions, changelogs, release assets, and release pages for external public repositories.
 - Download APK assets by version, or download any exact-named asset (including ZIP and JAR files) from the latest release.
 - A download manager with progress, speed, ETA, pause/resume/cancel, safe temporary files, and validation before saving.
+- Resumed transfers validate the server's byte range, total size, and response length before continuing; ETA uses rounded-up seconds and resets speed sampling after a pause.
 - A Settings screen for download-folder management, catalogue sorting, command-history controls, and app information.
 
 The catalogue remains opt-in: search results do **not** automatically add projects. Use an explicit add command to place a repository in the catalogue. Private repositories are not part of this update's current scope.
