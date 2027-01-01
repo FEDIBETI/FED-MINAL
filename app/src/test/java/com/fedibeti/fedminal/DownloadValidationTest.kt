@@ -76,6 +76,14 @@ class DownloadValidationTest {
         assertEquals("download.bin", sanitizeAssetFileName("."))
     }
 
+    @Test fun replacesControlCharactersAndTrimsTrailingDots() {
+        assertEquals("release_.zip", sanitizeAssetFileName("release\u0000.zip..."))
+    }
+
+    @Test fun limitsSanitizedAssetNamesToAReasonableLength() {
+        assertEquals(180, sanitizeAssetFileName("a".repeat(250)).length)
+    }
+
     @Test fun acceptsMatchingSha256Digest() {
         validateSha256Digest("sha256:"+"a".repeat(64),"a".repeat(64))
     }

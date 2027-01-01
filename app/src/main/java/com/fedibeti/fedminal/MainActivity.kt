@@ -1908,8 +1908,9 @@ internal fun validateResumeRange(range:String,contentLength:String?,downloaded:L
     }
 }
 internal fun sanitizeAssetFileName(name:String):String =
-    name.trim().replace(Regex("[\\\\/:*?\"<>|]"),"_").let { cleaned ->
-        cleaned.takeIf { it.isNotBlank() && it!="." && it!=".." } ?: "download.bin"
+    name.trim().replace(Regex("[\\u0000-\\u001F\\u007F\\\\/:*?\"<>|]"),"_").let { cleaned ->
+        val safe=cleaned.take(180).trimEnd('.', ' ')
+        safe.takeIf { it.isNotBlank() && it!="." && it!=".." } ?: "download.bin"
     }
 
 internal fun validateSha256Digest(expectedDigest:String,actualDigest:String) {

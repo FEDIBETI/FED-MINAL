@@ -31,6 +31,7 @@ All notable FED-MINAL changes are documented here.
 - Cloudflare Workers + D1 backend foundation, including schema and incremental GitHub OAuth handoff migration.
 
 ### Improved
+- Release asset filenames now replace control characters, trim unsafe trailing dots/spaces, and have a bounded length to avoid invalid or excessively long destination names.
 - Removed the unused legacy APK-only download path; all release assets now use the shared verified download pipeline, avoiding duplicate validation and file-copy implementations.
 - Download ETA rounds up partial seconds and resets its speed sample after a pause, avoiding misleading estimates after resuming.
 - Resume-range validation now rejects overflowing inclusive byte lengths, with regression tests for offsets, totals, malformed headers, and response lengths.
