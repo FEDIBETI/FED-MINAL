@@ -16,6 +16,7 @@ All notable FED-MINAL changes are documented here.
 
 ### Added
 - Username/password account foundation and GitHub OAuth sign-in/linking flow (backend deployment and OAuth configuration still required).
+- Account registration UI includes a separate password-confirmation field matching the backend's registration contract.
 - Encrypted local storage for account sessions.
 - Early graphical Creator dashboard with account analytics, user moderation, report/appeal review, and audit history.
 - Creator-only `CREATOR PANEL` shortcut in Settings; access is checked again through the account backend before the dashboard opens.
