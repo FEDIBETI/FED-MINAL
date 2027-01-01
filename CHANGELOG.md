@@ -25,6 +25,8 @@ All notable FED-MINAL changes are documented here.
 - Added Rust JSON-boundary tests covering multiline arguments, Unicode with escaped quotes, and structured invalid-quote responses.
 - Expanded Rust parser regression coverage for mixed quote styles and escaped whitespace.
 - Android, Rust, and backend workflows cancel superseded runs on the same branch.
+- Account API requests reject redirects and disable HTTP caching to reduce session-token exposure and stale account data.
+- Backend CI runs the combined type-check and security-test command through `npm test`.
 - Android debug build artifacts are retained for 14 days.
 - Backend type-checking and security tests can be run together with `npm test`.
 - Repository references now resolve using owner/repository identity rather than assuming every repository belongs to FEDIBETI.
