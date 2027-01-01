@@ -1884,6 +1884,11 @@ private fun isSafeGitHubAssetUrl(raw:String):Boolean = try {
     uri.scheme.equals("https",true) && uri.host.equals("github.com",true)
 } catch(_:Exception){false}
 
+internal fun validateInitialDownloadResponse(statusCode:Int) {
+    // A fresh transfer did not send a Range header, so a partial response cannot be trusted.
+    if(statusCode!=200) throw IllegalStateException("GitHub download returned HTTP "+statusCode+" for a fresh transfer.")
+}
+
 internal fun validateResumeRange(range:String,contentLength:String?,downloaded:Long,expectedSize:Long) {
     val match=Regex("^bytes (\\d+)-(\\d+)/(\\d+|\\*)$").matchEntire(range)
         ?: throw IllegalStateException("Server returned an invalid resume range. The partial file was not added to the final download.")
@@ -1956,7 +1961,7 @@ private fun downloadAssetToPartial(asset:ReleaseAsset,partial:File,control:Downl
                     val next=URL(current,location);connection.disconnect();connection=null;current=next;continue
                 }
                 if(downloaded>0L && code!=206) throw IllegalStateException("This server does not support safe resume (HTTP Range). Cancel and restart this download.")
-                if(downloaded==0L && code !in 200..299) throw IllegalStateException("GitHub download returned HTTP "+code+".")
+                if(downloaded==0L) validateInitialDownloadResponse(code)
                 if(downloaded>0L) validateResumeRange(connection.getHeaderField("Content-Range").orEmpty(),connection.getHeaderField("Content-Length"),downloaded,asset.size)
                 break
             }

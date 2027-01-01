@@ -6,6 +6,18 @@ import org.junit.Test
 
 class DownloadValidationTest {
 
+    @Test fun acceptsOnlyCompleteHttpResponseForFreshDownload() {
+        validateInitialDownloadResponse(200)
+    }
+
+    @Test fun rejectsPartialAndUnsuccessfulHttpResponsesForFreshDownload() {
+        for (status in listOf(201, 204, 206, 301, 404, 500)) {
+            assertThrows(IllegalStateException::class.java) {
+                validateInitialDownloadResponse(status)
+            }
+        }
+    }
+
     @Test fun acceptsValidResumeRangeWithMatchingLength() {
         validateResumeRange("bytes 500-999/1000", "500", 500L, 1000L)
     }
