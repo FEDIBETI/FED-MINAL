@@ -4,6 +4,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class AccountPayloadTest {
+    @Test fun redactsCredentialsFromMalformedRegistrationCommands() {
+        assertEquals("/register [credentials hidden]", redactCredentialCommand("/register user \"secret-pass\""))
+    }
+
+    @Test fun redactsCredentialsFromMalformedPasswordLoginCommands() {
+        assertEquals("/login [credentials hidden]", redactCredentialCommand("/login user \"secret-pass\""))
+        assertEquals(null, redactCredentialCommand("/login github"))
+    }
+
     @Test fun registrationPayloadIncludesPasswordConfirmation() {
         val payload = registrationPayload("test_user", "correct-horse-battery", "correct-horse-battery")
         assertEquals("test_user", payload["username"])

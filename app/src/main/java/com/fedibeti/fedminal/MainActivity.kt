@@ -311,13 +311,14 @@ class MainActivity:ComponentActivity() {
             fun runCommand(raw:String) {
                 val rawCommand=raw.trim()
                 if(rawCommand.isBlank() || busy) return
+                val safeCommandLabel=redactCredentialCommand(rawCommand) ?: rawCommand
                 val rustResult=RustTerminal.parse(rawCommand)
                 if(RustTerminal.available && rustResult==null) {
-                    log(rawCommand,"Rust terminal parser could not process this command. No action was taken.")
+                    log(safeCommandLabel,"Rust terminal parser could not process this command. No action was taken.")
                     return
                 }
                 if(rustResult!=null && !rustResult.optBoolean("valid")) {
-                    log(rawCommand,rustResult.optString("error","Invalid command syntax."))
+                    log(safeCommandLabel,rustResult.optString("error","Invalid command syntax."))
                     return
                 }
                 val parsedTokens=rustResult?.optJSONArray("tokens")
