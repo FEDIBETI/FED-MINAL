@@ -39,6 +39,7 @@ All notable FED-MINAL changes are documented here.
 - Fresh asset downloads now require a complete HTTP 200 response; unexpected partial responses are rejected before saving, including when GitHub does not provide an asset size.
 - Fresh downloads now validate GitHub's `Content-Length` against the release asset metadata before streaming, rejecting malformed or mismatched lengths early.
 - Android CI artifacts now include a `build-info.txt` file with the workflow run, source commit, APK size, checksum, and run URL.
+- Android CI now verifies the generated build metadata against the actual APK checksum, filename, source commit, and workflow run before uploading the artifact.
 - Download ETA is now displayed in readable days, hours, minutes, and seconds instead of a raw seconds count.
 - Resumed downloads now validate the complete HTTP `Content-Range` metadata, expected total size, and response length before appending bytes.
 - Added automated unit tests for resumed-download range metadata, safe asset filename sanitization, SHA-256 digest validation, and download-size boundary checks; Android CI runs them before building the APK.

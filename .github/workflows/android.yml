@@ -122,6 +122,20 @@ jobs:
             echo "- **Build info:** `build-info.txt` (included in the artifact)"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Verify generated build metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)"
+          BUILD_INFO="app/build/outputs/apk/debug/build-info.txt"
+          test -s "$APK"
+          test -s "$BUILD_INFO"
+          SHA256="$(sha256sum "$APK" | cut -d' ' -f1)"
+          grep -Fqx "Commit: $GITHUB_SHA" "$BUILD_INFO"
+          grep -Fqx "APK: $(basename "$APK")" "$BUILD_INFO"
+          grep -Fqx "SHA-256: $SHA256" "$BUILD_INFO"
+          grep -Fqx "Run URL: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" "$BUILD_INFO"
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
