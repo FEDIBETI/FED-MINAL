@@ -114,7 +114,7 @@ async function handler(req:Request,env:Env):Promise<Response> {
     "/auth/github/start":{limit:10,scope:"github-start"},
     "/auth/github/callback":{limit:20,scope:"github-callback"},
     "/reports":{limit:5,scope:"reports"},
-    "/appeals":{limit:2,scope:"appeals"}
+    "/appeals":{limit:5,scope:"appeals"}
   };
   const rate=rateConfig[path];
   if(rate && (req.method==="POST" || ((path==="/auth/github/start" || path==="/auth/github/callback") && req.method==="GET"))) {

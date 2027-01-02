@@ -299,6 +299,51 @@ test("Login rate limit allows the final permitted attempt to reach credential va
   assert.ok(statements.some(sql => sql.includes("FROM users WHERE username_key=?")));
 });
 
+test("Appeal password verification is rate-limited before account lookup", async () => {
+  const statements = [];
+  const limitedEnv = {
+    ...env,
+    IP_HASH_SECRET: "test-appeal-rate-limit-secret",
+    DB: {
+      prepare(sql) {
+        statements.push(sql);
+        return {
+          bind() {
+            return {
+              async first() {
+                if (sql.includes("FROM ip_restrictions")) return null;
+                if (sql.includes("INSERT INTO rate_limits")) return { request_count: 6 };
+                return null;
+              },
+              async run() { return { success: true }; }
+            };
+          }
+        };
+      }
+    }
+  };
+
+  const response = await worker.fetch(new Request("https://api.example.test/appeals", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "CF-Connecting-IP": "203.0.113.28"
+    },
+    body: JSON.stringify({
+      username: "locked_user",
+      password: "long-enough-password",
+      message: "This is a sufficiently detailed appeal message for the account."
+    })
+  }), limitedEnv);
+
+  assert.equal(response.status, 429);
+  assert.deepEqual(await response.json(), {
+    error: "Too many attempts. Please wait before trying again."
+  });
+  assert.ok(statements.some(sql => sql.includes("INSERT INTO rate_limits")));
+  assert.equal(statements.some(sql => sql.includes("FROM users WHERE username_key=?")), false);
+});
+
 test("Oversized declared JSON bodies are rejected before reading or database access", async () => {
   const response = await worker.fetch(new Request("https://api.example.test/auth/register", {
     method: "POST",
