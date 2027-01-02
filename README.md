@@ -48,6 +48,13 @@ The catalogue remains opt-in: search results do **not** automatically add projec
 
 ```text
 /help
+/register <USERNAME> <PASS> <CONFIRMPASS>
+/login <USERNAME> <PASS>
+/login github
+/logout
+/account
+/link github
+/unlink github
 /search repo "ExampleRepo"
 /search repo "ExampleRepo" from "Creator"
 /search repos "Minecraft"

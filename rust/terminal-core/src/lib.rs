@@ -304,6 +304,13 @@ Second Line""#),
             ("/add repo \"ExampleRepo\" from \"Creator\"", vec!["/add", "repo", "ExampleRepo", "from", "Creator"]),
             ("/add repo \"Creator/ExampleRepo\"", vec!["/add", "repo", "Creator/ExampleRepo"]),
             ("/settings", vec!["/settings"]),
+            ("/register sample_user \"a sufficiently long password\" \"a sufficiently long password\"", vec!["/register", "sample_user", "a sufficiently long password", "a sufficiently long password"]),
+            ("/login sample_user \"a sufficiently long password\"", vec!["/login", "sample_user", "a sufficiently long password"]),
+            ("/login github", vec!["/login", "github"]),
+            ("/logout", vec!["/logout"]),
+            ("/account", vec!["/account"]),
+            ("/link github", vec!["/link", "github"]),
+            ("/unlink github", vec!["/unlink", "github"]),
         ];
 
         for (input, expected) in cases {

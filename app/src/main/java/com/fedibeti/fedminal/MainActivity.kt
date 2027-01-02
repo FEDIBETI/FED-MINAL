@@ -321,19 +321,156 @@ class MainActivity:ComponentActivity() {
                     return
                 }
                 val parsedTokens=rustResult?.optJSONArray("tokens")
-                val cmd=if(parsedTokens!=null) {
-                    (0 until parsedTokens.length()).joinToString(" ") { index ->
-                        val token=parsedTokens.optString(index)
-                        if(token.any { it.isWhitespace() || it=='"' }) {
-                            "\""+token.replace("\\","\\\\").replace("\"","\\\"")+"\""
-                        } else token
-                    }
-                } else rawCommand
-                if(commandHistory.lastOrNull()!=cmd) {
+                val commandParts=parsedTokens?.let { array -> (0 until array.length()).map { array.optString(it) } }
+                    ?: tokenizeTerminalCommand(rawCommand)
+                if(commandParts==null || commandParts.isEmpty()) {
+                    log("/command","Could not parse command arguments. Check your quotes and try again.")
+                    return
+                }
+                val cmd=commandParts.joinToString(" ") { token ->
+                    if(token.any { it.isWhitespace() || it=='"' }) {
+                        "\""+token.replace("\\","\\\\").replace("\"","\\\"")+"\""
+                    } else token
+                }
+                val sensitiveCredentialCommand=commandParts[0].equals("/register",true) ||
+                    (commandParts[0].equals("/login",true) && commandParts.getOrNull(1)?.equals("github",true)!=true && commandParts.size>1)
+                if(!sensitiveCredentialCommand && commandHistory.lastOrNull()!=cmd) {
                     commandHistory=(commandHistory+cmd).takeLast(50)
                     prefs.edit().putString("command_history",writeHistory(commandHistory)).apply()
                 }
                 when {
+                    commandParts[0].equals("/register",true)->{
+                        if(commandParts.size!=4) {
+                            append("> /register [credentials hidden]")
+                            append("Usage: /register <USERNAME> <PASS> <CONFIRMPASS>. Passwords must be 12–128 characters.")
+                        } else if(accountBaseUrl.isBlank()) {
+                            append("> /register [credentials hidden]")
+                            append("Save the deployed HTTPS backend URL in Settings → Account first.")
+                        } else if(commandParts[2].length !in 12..128 || commandParts[3].length !in 12..128 || commandParts[2]!=commandParts[3]) {
+                            append("> /register [credentials hidden]")
+                            append("Passwords must be 12–128 characters and both entries must match.")
+                        } else if(accountBusy) {
+                            append("> /register [credentials hidden]")
+                            append("An account request is already running.")
+                        } else {
+                            append("> /register [credentials hidden]")
+                            accountBusy=true
+                            scope.launch {
+                                try {
+                                    val response=withContext(Dispatchers.IO) {
+                                        accountRequest(accountBaseUrl,"/auth/register","POST",JSONObject().apply {
+                                            registrationPayload(commandParts[1],commandParts[2],commandParts[3]).forEach { (key,value) -> put(key,value) }
+                                        })
+                                    }
+                                    val token=response.optString("token")
+                                    if(token.isBlank()) throw IllegalStateException("The server did not return a session.")
+                                    accountToken=token
+                                    securePrefs.edit().putString("account_token",token).apply()
+                                    accountInfo=response.optJSONObject("user")
+                                    accountUsername=commandParts[1]
+                                    accountPassword=""
+                                    accountConfirmPassword=""
+                                    append("Account created and signed in as "+accountInfo?.optString("username").orEmpty()+".")
+                                } catch(e:Exception) { append("Registration failed: "+(e.message ?: "Request failed.")) }
+                                finally { accountBusy=false }
+                            }
+                        }
+                    }
+                    commandParts[0].equals("/login",true) && commandParts.getOrNull(1)?.equals("github",true)==true->{
+                        if(commandParts.size!=2) append("Usage: /login github")
+                        else {
+                            append("> /login github")
+                            startGitHubAuth("login")
+                        }
+                    }
+                    commandParts[0].equals("/login",true)->{
+                        if(commandParts.size!=3) {
+                            append("> /login [credentials hidden]")
+                            append("Usage: /login <USERNAME> <PASS>")
+                        } else if(accountBaseUrl.isBlank()) {
+                            append("> /login [credentials hidden]")
+                            append("Save the deployed HTTPS backend URL in Settings → Account first.")
+                        } else if(accountBusy) {
+                            append("> /login [credentials hidden]")
+                            append("An account request is already running.")
+                        } else {
+                            append("> /login [credentials hidden]")
+                            accountBusy=true
+                            scope.launch {
+                                try {
+                                    val response=withContext(Dispatchers.IO) {
+                                        accountRequest(accountBaseUrl,"/auth/login","POST",JSONObject().put("username",commandParts[1]).put("password",commandParts[2]))
+                                    }
+                                    val token=response.optString("token")
+                                    if(token.isBlank()) throw IllegalStateException("The server did not return a session.")
+                                    accountToken=token
+                                    securePrefs.edit().putString("account_token",token).apply()
+                                    accountInfo=response.optJSONObject("user")
+                                    accountUsername=commandParts[1]
+                                    accountPassword=""
+                                    accountConfirmPassword=""
+                                    append("Signed in as "+accountInfo?.optString("username").orEmpty()+".")
+                                } catch(e:Exception) { append("Login failed: "+(e.message ?: "Request failed.")) }
+                                finally { accountBusy=false }
+                            }
+                        }
+                    }
+                    commandParts[0].equals("/logout",true) && commandParts.size==1->{
+                        append("> /logout")
+                        if(accountToken.isBlank()) append("No account is currently signed in.")
+                        else if(accountBusy) append("An account request is already running.")
+                        else {
+                            accountBusy=true
+                            scope.launch {
+                                try { withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/auth/logout","POST",token=accountToken)} }
+                                catch(_:Exception) { append("The server could not be reached; the local session was still cleared.") }
+                                accountToken=""
+                                accountInfo=null
+                                securePrefs.edit().remove("account_token").apply()
+                                append("Signed out on this device.")
+                                accountBusy=false
+                            }
+                        }
+                    }
+                    commandParts[0].equals("/account",true) && commandParts.size==1->{
+                        append("> /account")
+                        if(accountToken.isBlank() || accountBaseUrl.isBlank()) {
+                            showAccount=true
+                            append("No signed-in account. Open the account panel to configure the backend or register.")
+                        } else if(accountBusy) append("An account request is already running.")
+                        else {
+                            accountBusy=true
+                            scope.launch {
+                                try {
+                                    accountInfo=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/account","GET",token=accountToken)}
+                                    showAccount=true
+                                    append("Account: "+accountInfo?.optString("username")+" • role: "+accountInfo?.optString("role")+" • status: "+accountInfo?.optString("status"))
+                                } catch(e:Exception) { append("Account lookup failed: "+(e.message ?: "Request failed.")) }
+                                finally { accountBusy=false }
+                            }
+                        }
+                    }
+                    commandParts[0].equals("/link",true) && commandParts.getOrNull(1)?.equals("github",true)==true && commandParts.size==2->{
+                        append("> /link github")
+                        if(accountToken.isBlank()) append("Sign in to your FED-MINAL account before linking GitHub.")
+                        else startGitHubAuth("link")
+                    }
+                    commandParts[0].equals("/unlink",true) && commandParts.getOrNull(1)?.equals("github",true)==true && commandParts.size==2->{
+                        append("> /unlink github")
+                        if(accountToken.isBlank() || accountBaseUrl.isBlank()) append("Sign in and configure the backend first.")
+                        else if(accountBusy) append("An account request is already running.")
+                        else {
+                            accountBusy=true
+                            scope.launch {
+                                try {
+                                    withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/auth/github/unlink","POST",JSONObject(),accountToken)}
+                                    accountInfo=withContext(Dispatchers.IO){accountRequest(accountBaseUrl,"/account","GET",token=accountToken)}
+                                    append("GitHub account unlinked. Password login remains available.")
+                                } catch(e:Exception) { append("Could not unlink GitHub: "+(e.message ?: "Request failed.")) }
+                                finally { accountBusy=false }
+                            }
+                        }
+                    }
                     cmd.equals("/settings",true)->{ showSettings=true; log(cmd,"Opening Settings. You can also use the SETTINGS button in the top bar.") }
                     cmd.equals("/creator",true)->{
                         if(accountToken.isBlank() || accountBaseUrl.isBlank()) log(cmd,"Sign in to your FED-MINAL account and configure the backend URL first.")
@@ -380,7 +517,7 @@ class MainActivity:ComponentActivity() {
                             }
                         }
                     }
-                    cmd.equals("/help",true)->log(cmd,"Commands:\n/help\n/settings\n/list apps\n/search apps \"query\"\n/search repo \"Repository-Name\" [from \"Creator\"]\n/search repos \"query\" [from \"Creator\"]\n/search repos from \"Creator\"\n/search user \"Creator\"\n/profile info \"Creator\"\n/repo info \"Repository-Name\" from \"Creator\"\n/sort apps name|stars|recent\n/add app \"Repository-Name\"\n/add repo \"Repository-Name\" [from \"Creator\"] or /add repo \"Creator/Repository\"\n/open repo \"Repository-Name\"\n/open releases \"Repository-Name\"\n/project open \"Repository-Name\"\n/project info \"Repository-Name\"\n/project check \"Repository-Name\"\n/project refresh \"Repository-Name\"\n/remove app \"Repository-Name\"\n/versions [\"Repository-Name\" [from \"Creator\"]]\n/changelog [\"Repository-Name\" [from \"Creator\"]]\n/release assets \"latest\" from \"Creator/Repository\"\n/open release \"latest\" from \"Creator/Repository\"\n/copy release \"latest\" from \"Creator/Repository\"\n/download folder\n/download version \"latest\" from \"Creator/Repository\"\n/download asset \"filename.zip\" from \"Creator/Repository\" (latest release)\n/downloads\n/downloads clear completed|failed\n/downloads clear confirm\n/downloads clear cancel\n/history\n/clear history\n/copy project \"Repository-Name\"\n/copy history\n/stats\n/copy catalogue\n/backup catalogue\n/restore catalogue\n/restore confirm\n/restore cancel\n/clear terminal\n/connection\n/engine\n/info")
+                    cmd.equals("/help",true)->log(cmd,"Commands:\n/help\n/settings\n/register <USERNAME> <PASS> <CONFIRMPASS>\n/login <USERNAME> <PASS> or /login github\n/logout\n/account\n/link github\n/unlink github\n/list apps\n/search apps \"query\"\n/search repo \"Repository-Name\" [from \"Creator\"]\n/search repos \"query\" [from \"Creator\"]\n/search repos from \"Creator\"\n/search user \"Creator\"\n/profile info \"Creator\"\n/repo info \"Repository-Name\" from \"Creator\"\n/sort apps name|stars|recent\n/add app \"Repository-Name\"\n/add repo \"Repository-Name\" [from \"Creator\"] or /add repo \"Creator/Repository\"\n/open repo \"Repository-Name\"\n/open releases \"Repository-Name\"\n/project open \"Repository-Name\"\n/project info \"Repository-Name\"\n/project check \"Repository-Name\"\n/project refresh \"Repository-Name\"\n/remove app \"Repository-Name\"\n/versions [\"Repository-Name\" [from \"Creator\"]]\n/changelog [\"Repository-Name\" [from \"Creator\"]]\n/release assets \"latest\" from \"Creator/Repository\"\n/open release \"latest\" from \"Creator/Repository\"\n/copy release \"latest\" from \"Creator/Repository\"\n/download folder\n/download version \"latest\" from \"Creator/Repository\"\n/download asset \"filename.zip\" from \"Creator/Repository\" (latest release)\n/downloads\n/downloads clear completed|failed\n/downloads clear confirm\n/downloads clear cancel\n/history\n/clear history\n/copy project \"Repository-Name\"\n/copy history\n/stats\n/copy catalogue\n/backup catalogue\n/restore catalogue\n/restore confirm\n/restore cancel\n/clear terminal\n/connection\n/engine\n/info")
                     cmd.equals("/list apps",true)->log(cmd,if(sortedProjects.isEmpty()) "Catalogue empty. Try /add app \"Draxzix-Player\"." else sortedProjects.joinToString("\n"){it.fullName})
                     cmd.startsWith("/sort apps ",true)->{
                         val mode=cmd.substringAfter("/sort apps ").trim().lowercase()
@@ -1842,6 +1979,42 @@ class MainActivity:ComponentActivity() {
             }
         }
     }
+}
+
+
+internal fun tokenizeTerminalCommand(input: String): List<String>? {
+    val tokens = mutableListOf<String>()
+    val current = StringBuilder()
+    var quote: Char? = null
+    var escaping = false
+    var started = false
+    for (character in input.trim()) {
+        if (escaping) {
+            current.append(character)
+            escaping = false
+            continue
+        }
+        if (character == '\\' && quote != null) {
+            escaping = true
+            started = true
+            continue
+        }
+        when {
+            quote != null && character == quote -> quote = null
+            quote != null -> current.append(character)
+            character == '"' || character == '\'' -> { quote = character; started = true }
+            character.isWhitespace() -> if (started) {
+                tokens.add(current.toString())
+                current.setLength(0)
+                started = false
+            }
+            else -> { current.append(character); started = true }
+        }
+    }
+    if (quote != null) return null
+    if (escaping) current.append('\\')
+    if (started) tokens.add(current.toString())
+    return tokens.takeIf { it.isNotEmpty() }
 }
 
 private fun accountRequest(base:String,path:String,method:String,body:JSONObject?=null,token:String?=null):JSONObject {

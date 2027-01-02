@@ -87,3 +87,7 @@ All notable FED-MINAL changes are documented here.
 - The release is a debug/testing build.
 
 [0.1.0]: https://github.com/FEDIBETI/FED-MINAL/releases/tag/v0.1.0
+
+
+### Added
+- Terminal account commands for username/password registration and login, GitHub sign-in/linking, account lookup, GitHub unlinking, and logout. Credential commands are excluded from saved command history and their passwords are redacted from terminal output.
