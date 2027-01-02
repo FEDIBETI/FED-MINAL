@@ -102,18 +102,32 @@ jobs:
           test -n "$APK"
           SIZE="$(du -h "$APK" | cut -f1)"
           SHA256="$(sha256sum "$APK" | cut -d' ' -f1)"
+          SIZE_BYTES="$(stat -c '%s' "$APK")"
+          BUILD_INFO="app/build/outputs/apk/debug/build-info.txt"
+          {
+            echo "FED-MINAL Android debug build"
+            echo "Workflow run: $GITHUB_RUN_NUMBER"
+            echo "Commit: $GITHUB_SHA"
+            echo "APK: $(basename "$APK")"
+            echo "Size: $SIZE ($SIZE_BYTES bytes)"
+            echo "SHA-256: $SHA256"
+            echo "Run URL: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } > "$BUILD_INFO"
           {
             echo "## FED-MINAL debug APK"
             echo ""
             echo "- **File:** $(basename "$APK")"
-            echo "- **Size:** $SIZE"
+            echo "- **Size:** $SIZE ($SIZE_BYTES bytes)"
             echo "- **SHA-256:** `$SHA256`"
+            echo "- **Build info:** `build-info.txt` (included in the artifact)"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
           name: FED-MINAL-debug
-          path: app/build/outputs/apk/debug/*.apk
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/debug/build-info.txt
           if-no-files-found: error
           retention-days: 14
