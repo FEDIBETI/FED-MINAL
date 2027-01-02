@@ -1889,6 +1889,16 @@ internal fun validateInitialDownloadResponse(statusCode:Int) {
     if(statusCode!=200) throw IllegalStateException("GitHub download returned HTTP "+statusCode+" for a fresh transfer.")
 }
 
+
+internal fun validateInitialDownloadLength(contentLength:String?,expectedSize:Long) {
+    if(contentLength==null) return
+    val actualLength=contentLength.toLongOrNull()
+        ?: throw IllegalStateException("GitHub returned an invalid download length.")
+    if(actualLength<0L || (expectedSize>0L && actualLength!=expectedSize)) {
+        throw IllegalStateException("GitHub's download length does not match the release asset metadata.")
+    }
+}
+
 internal fun validateResumeRange(range:String,contentLength:String?,downloaded:Long,expectedSize:Long) {
     val match=Regex("^bytes (\\d+)-(\\d+)/(\\d+|\\*)$").matchEntire(range)
         ?: throw IllegalStateException("Server returned an invalid resume range. The partial file was not added to the final download.")
@@ -1962,7 +1972,10 @@ private fun downloadAssetToPartial(asset:ReleaseAsset,partial:File,control:Downl
                     val next=URL(current,location);connection.disconnect();connection=null;current=next;continue
                 }
                 if(downloaded>0L && code!=206) throw IllegalStateException("This server does not support safe resume (HTTP Range). Cancel and restart this download.")
-                if(downloaded==0L) validateInitialDownloadResponse(code)
+                if(downloaded==0L) {
+                    validateInitialDownloadResponse(code)
+                    validateInitialDownloadLength(connection.getHeaderField("Content-Length"),asset.size)
+                }
                 if(downloaded>0L) validateResumeRange(connection.getHeaderField("Content-Range").orEmpty(),connection.getHeaderField("Content-Length"),downloaded,asset.size)
                 break
             }

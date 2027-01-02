@@ -18,6 +18,32 @@ class DownloadValidationTest {
         }
     }
 
+    @Test fun acceptsMatchingInitialDownloadLength() {
+        validateInitialDownloadLength("500",500L)
+    }
+
+    @Test fun acceptsMissingInitialDownloadLength() {
+        validateInitialDownloadLength(null,500L)
+    }
+
+    @Test fun acceptsKnownLengthWhenAssetSizeIsUnknown() {
+        validateInitialDownloadLength("500",0L)
+    }
+
+    @Test fun rejectsMismatchedInitialDownloadLength() {
+        assertThrows(IllegalStateException::class.java) {
+            validateInitialDownloadLength("499",500L)
+        }
+    }
+
+    @Test fun rejectsMalformedOrNegativeInitialDownloadLength() {
+        for (length in listOf("unknown","-1")) {
+            assertThrows(IllegalStateException::class.java) {
+                validateInitialDownloadLength(length,0L)
+            }
+        }
+    }
+
     @Test fun acceptsValidResumeRangeWithMatchingLength() {
         validateResumeRange("bytes 500-999/1000", "500", 500L, 1000L)
     }
