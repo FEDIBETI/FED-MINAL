@@ -13,6 +13,17 @@ class AccountPayloadTest {
         assertEquals(null, redactCredentialCommand("/login github"))
     }
 
+    @Test fun kotlinFallbackTokenizerHandlesQuotedCredentials() {
+        assertEquals(
+            listOf("/register", "sample_user", "a long password with spaces", "a long password with spaces"),
+            tokenizeTerminalCommand("/register sample_user \"a long password with spaces\" \"a long password with spaces\"")
+        )
+    }
+
+    @Test fun kotlinFallbackTokenizerRejectsUnclosedQuotes() {
+        assertEquals(null, tokenizeTerminalCommand("/login sample_user \"unfinished"))
+    }
+
     @Test fun registrationPayloadIncludesPasswordConfirmation() {
         val payload = registrationPayload("test_user", "correct-horse-battery", "correct-horse-battery")
         assertEquals("test_user", payload["username"])
