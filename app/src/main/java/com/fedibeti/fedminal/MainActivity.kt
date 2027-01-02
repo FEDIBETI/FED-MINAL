@@ -1621,7 +1621,7 @@ class MainActivity:ComponentActivity() {
                                         scope.launch {
                                             try {
                                                 val response=withContext(Dispatchers.IO) {
-                                                    accountRequest(accountBaseUrl,"/auth/register","POST",JSONObject().put("username",accountUsername).put("password",accountPassword))
+                                                    accountRequest(accountBaseUrl,"/auth/register","POST",JSONObject().apply { registrationPayload(accountUsername,accountPassword,accountConfirmPassword).forEach { (key,value) -> put(key,value) } })
                                                 }
                                                 accountToken=response.optString("token")
                                                 if(accountToken.isBlank()) throw IllegalStateException("The server did not return a session.")
